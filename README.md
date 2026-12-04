@@ -4,41 +4,80 @@
 
 # DockKeeper
 
+[![CI](https://github.com/jvS0uzx/dock_keeper/actions/workflows/ci.yml/badge.svg)](https://github.com/jvS0uzx/dock_keeper/actions/workflows/ci.yml)
+![Go 1.26](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)
+![React 19](https://img.shields.io/badge/React-19-61DAFB?logo=react&logoColor=black)
+![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15%2B-4169E1?logo=postgresql&logoColor=white)
+[![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)](LICENSE)
+
 Painel de monitoramento de infraestrutura: métricas de host em tempo real,
 containers Docker, inventário da rede local, validade de certificados SSL e
 alertas no Telegram — com controle de acesso por papel e por unidade.
 
 Backend em Go, frontend em React + Vite, dados em PostgreSQL.
 
-## Números
-
-| Medida | Valor |
-|---|---|
-| Versão | 1.0.0 |
-| Linhas de Go | 45.924 |
-| Linhas de Go em teste | 27.776, **60,5% do código Go** |
-| Funções de teste em Go | 914 |
-| Testes do frontend (vitest) | 451, em 57 arquivos |
-| Pacotes em `backend/internal/` | 18: `alert`, `api`, `audit`, `auth`, `bancoteste`, `config`, `database`, `discovery`, `logstore`, `malha`, `metricas`, `network`, `observabilidade`, `rules`, `safego`, `ssh`, `versao` e `semcomentario`, que só tem teste |
-| ADRs | 15, cada uma com contexto, decisão e consequência |
-| Rotas HTTP registradas | 47 |
-
-Contagem feita sobre os arquivos do repositório em 04/10/2026: `backend/`
-inteiro para Go, `npx vitest run` para o frontend e `mux.HandleFunc` em
-`internal/api/server.go` para as rotas.
-
-O CI roda em todo pull request e em todo push para `main`, com um Postgres de
-verdade como serviço: `gofmt` com conferência da saída, `go vet`, `go build`,
-`go test -race`, `tsc -b`, `oxlint`, `vitest` e `build`. Mais dois passos que
-existem por causa de incidente, não de checklist: um injeta um canário em
-`VITE_API_TOKEN` e falha se o valor aparecer em qualquer arquivo do bundle de
-produção; o outro roda `gitleaks` na árvore e no histórico de todas as branches,
-para que um segredo commitado e removido no commit seguinte continue sendo
-pego.
-
-[![CI](https://github.com/jvS0uzx/dock_keeper/actions/workflows/ci.yml/badge.svg)](https://github.com/jvS0uzx/dock_keeper/actions/workflows/ci.yml)
-
 <img src="docs/img/dockkeeper-demo.gif" alt="Painel do DockKeeper num laboratório com VPS fictícias: malha do Nginx com tráfego, medidores ao vivo, log de container em streaming, tentativas de login por SSH e histórico de CPU" width="900">
+
+## Sumário
+
+1. [O que ele faz](#o-que-ele-faz)
+2. [Início rápido](#início-rápido)
+3. [Arquitetura](#arquitetura)
+4. [Números](#números)
+5. [Documentação](#documentação)
+6. [Limites conhecidos](#limites-conhecidos)
+7. [Subindo o painel](#subindo-o-painel)
+8. [Verificação](#verificação)
+9. [Contribuindo](#contribuindo)
+10. [Projetos relacionados](#projetos-relacionados)
+11. [Licença](#licença)
+
+## O que ele faz
+
+| Recurso | Como funciona |
+|---|---|
+| Métricas de host | CPU, memória, disco, load, uptime e temperatura, por SSH ou por agente de push |
+| Containers Docker | Lista, estado, consumo, e ações `start` / `stop` / `restart` no host remoto |
+| Logs em tempo real | `docker logs -f` e `/var/log/auth.log` transmitidos por **SSE** |
+| Inventário de rede | Varredura de faixas RFC1918, com cadastro de sala, dono e patrimônio |
+| Plantas baixas | Marcadores posicionados sobre a imagem da planta, com estado do host ao vivo |
+| Certificados SSL | Verificação de cadeia, hostname e validade, com alerta de expiração |
+| Alertas | Regras sobre métricas, com severidade, dependência entre hosts e duração mínima |
+| Auditoria | Toda escrita e todo comando remoto registrados com ator, alvo e resultado |
+
+**Não é agentless.** O repositório contém dois coletores próprios além da coleta
+por SSH — veja [Fontes de dado](docs/arquitetura.md).
+
+## Início rápido
+
+Pelo `docker compose`, com Docker e uma chave SSH que alcance os hosts monitorados:
+
+```bash
+git clone https://github.com/jvS0uzx/dock_keeper.git
+cd dock_keeper
+cp .env.example .env
+chmod 600 .env
+```
+
+No `.env`, preencha pelo menos:
+
+| Variável | O que colocar |
+|---|---|
+| `POSTGRES_PASSWORD` | senha do Postgres que o compose sobe |
+| `API_TOKEN` | um valor gerado com `openssl rand -hex 32` |
+| `SSH_KEY_PATH` | caminho da chave SSH no seu disco |
+| `SSH_KNOWN_HOSTS` | arquivo `known_hosts` com as host keys conferidas |
+| `ADMIN_USER` e `ADMIN_PASSWORD` | o primeiro administrador; a senha precisa de 10 caracteres ou mais |
+
+Se o seu usuário não tiver uid 1000, defina também `DOCKKEEPER_UID` e `DOCKKEEPER_GID` com `id -u` e
+`id -g`. Depois:
+
+```bash
+docker compose up -d --build
+```
+
+O painel abre em `http://127.0.0.1:8081`. O passo a passo completo, com o porquê de cada variável
+e o caminho sem container, está em [Subindo o painel](#subindo-o-painel).
 
 ## Arquitetura
 
@@ -93,21 +132,31 @@ flowchart TB
     workers -->|"regra violada · SSL vence em < 14 d"| tg
 ```
 
-## O que ele faz
+## Números
 
-| Recurso | Como funciona |
+| Medida | Valor |
 |---|---|
-| Métricas de host | CPU, memória, disco, load, uptime e temperatura, por SSH ou por agente de push |
-| Containers Docker | Lista, estado, consumo, e ações `start` / `stop` / `restart` no host remoto |
-| Logs em tempo real | `docker logs -f` e `/var/log/auth.log` transmitidos por **SSE** |
-| Inventário de rede | Varredura de faixas RFC1918, com cadastro de sala, dono e patrimônio |
-| Plantas baixas | Marcadores posicionados sobre a imagem da planta, com estado do host ao vivo |
-| Certificados SSL | Verificação de cadeia, hostname e validade, com alerta de expiração |
-| Alertas | Regras sobre métricas, com severidade, dependência entre hosts e duração mínima |
-| Auditoria | Toda escrita e todo comando remoto registrados com ator, alvo e resultado |
+| Versão | 1.0.0 |
+| Linhas de Go | 46.397 |
+| Linhas de Go em teste | 28.162, **60,7% do código Go** |
+| Funções de teste em Go | 927 |
+| Testes do frontend (vitest) | 453, em 57 arquivos |
+| Pacotes em `backend/internal/` | 18: `alert`, `api`, `audit`, `auth`, `bancoteste`, `config`, `database`, `discovery`, `logstore`, `malha`, `metricas`, `network`, `observabilidade`, `rules`, `safego`, `ssh`, `versao` e `semcomentario`, que só tem teste |
+| ADRs | 15, cada uma com contexto, decisão e consequência |
+| Rotas HTTP registradas | 47 |
 
-**Não é agentless.** O repositório contém dois coletores próprios além da coleta
-por SSH — veja [Fontes de dado](docs/arquitetura.md).
+Contagem feita em 04/12/2026, no commit `80b993f`: `backend/` inteiro para Go, a
+saída do `vitest` no CI desse commit para o frontend e `mux.HandleFunc` em
+`internal/api/server.go` para as rotas.
+
+O CI roda em todo pull request e em todo push para `main`, com um Postgres de
+verdade como serviço: `gofmt` com conferência da saída, `go vet`, `go build`,
+`go test -race`, `tsc -b`, `oxlint`, `vitest` e `build`. Mais dois passos que
+existem por causa de incidente, não de checklist: um injeta um canário em
+`VITE_API_TOKEN` e falha se o valor aparecer em qualquer arquivo do bundle de
+produção; o outro roda `gitleaks` na árvore e no histórico de todas as branches,
+para que um segredo commitado e removido no commit seguinte continue sendo
+pego.
 
 ## Documentação
 
@@ -360,3 +409,6 @@ de pular, como no CI. Detalhes em [`CONTRIBUTING.md`](CONTRIBUTING.md#testes).
   [`backend/deploy/agent/`](backend/deploy/agent/). Ver
   [`docs/agente.md`](docs/agente.md).
 
+## Licença
+
+[MIT](LICENSE). Feito por João Vitor Bomfim de Souza ([@jvS0uzx](https://github.com/jvS0uzx)).
