@@ -8,6 +8,7 @@ export const POLL = {
   maquina: 10000,
   certificados: 10000,
   alertas: 15000,
+  visaoGeral: 15000,
   resumoDeAlertas: 15000,
   unidade: 15000,
   serieDoGrafico: 15000,

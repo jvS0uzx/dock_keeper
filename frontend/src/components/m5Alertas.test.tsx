@@ -110,7 +110,7 @@ describe('filtro de unidade da barra lateral', () => {
 
   it('o contador do menu segue a unidade escolhida', async () => {
     renderizar(
-      <Sidebar activeTab="alerts" setActiveTab={vi.fn()} panel="suporte" setPanel={vi.fn()} />,
+      <Sidebar abaAtiva="alerts" abrirAba={vi.fn()} />,
       admin,
       { ...escopoBase, siteId: '3', numericSiteId: 3 },
     );

@@ -7,7 +7,7 @@ import { descobertaComPendencia, estadoDoNginx, papelDoServidor } from '../lib/u
 import { formatGB, formatLatency, formatLoad, formatPercent } from '../lib/format';
 import { useDialog } from './ui/dialog-context';
 import { useRole, useSession } from './ui/session-context';
-import { hasGlobalAdmin } from '../lib/panels';
+import { hasGlobalAdmin } from '../lib/session';
 import { POLL } from '../lib/polling';
 
 const emptyForm = { name: '', host_ip: '', user: 'root' };
@@ -266,8 +266,10 @@ const ServersView = () => {
               <table className="table-base whitespace-nowrap">
                 <thead>
                   <tr>
+                    <th className="sticky left-0 z-10 bg-ink-900 shadow-[inset_-1px_0_0_var(--color-line),8px_0_8px_-8px_var(--color-ink-950)]">
+                      Nome
+                    </th>
                     <th>Status</th>
-                    <th>Nome</th>
                     <th>IP</th>
                     <th className="text-right">CPU</th>
                     <th className="text-right">RAM</th>
@@ -284,14 +286,19 @@ const ServersView = () => {
                     const live = liveStats[s.id];
                     const isOnline = !!live && live.online;
                     return (
-                    <tr key={s.id}>
+                    <tr key={s.id} className="group">
+                      <td
+                        data-testid="servidor-nome"
+                        className="sticky left-0 z-10 bg-ink-900 font-medium text-text-hi shadow-[inset_-1px_0_0_var(--color-line),8px_0_8px_-8px_var(--color-ink-950)] transition-colors group-hover:bg-ink-850"
+                      >
+                        {s.name}
+                      </td>
                       <td>
                         <span className={`badge ${isOnline ? 'badge-ok' : 'badge-crit'}`}>
                           <span className={`w-1.5 h-1.5 rounded-full ${isOnline ? 'bg-ok animate-pulse' : 'bg-crit'}`} />
                           {isOnline ? 'Online' : 'Offline'}
                         </span>
                       </td>
-                      <td className="font-medium text-text-hi">{s.name}</td>
                       <td className="mono-data text-text-mut">{s.host_ip}</td>
                       <td
                         data-testid="cpu"

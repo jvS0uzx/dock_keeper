@@ -3,6 +3,7 @@ import { createContext, useContext } from 'react';
 export interface NavigationState {
   openSite: (siteId: number) => void;
   openMachine: (serverId: string) => void;
+  abrir: (destino: string) => void;
   goBack: () => void;
 }
 

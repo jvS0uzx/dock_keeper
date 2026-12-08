@@ -99,8 +99,8 @@ src/
   components/    uma tela por arquivo, mais ui/ com os primitivos
   lib/
     api.ts       cliente HTTP e SSE, e os tipos que espelham o backend
-    session.ts   sessão no localStorage e o evento de sessão vencida
-    panels.ts    quais abas cada papel enxerga
+    session.ts   sessão no localStorage, o evento de sessão vencida e hasGlobalAdmin
+    menu.ts      seções, itens e abas do menu, quem abre cada aba e quais filtram por unidade
     metrics.ts   funções puras de formatação de métrica
     upstream.ts  ordenação dos nós do diagrama do balanceador
   config.ts      URL da API e token de desenvolvimento

@@ -1,12 +1,11 @@
 import { useCallback, useEffect, useState } from 'react';
 
-import { PANELS, PANEL_IDS, type PanelId } from './panels';
-
 export type Detalhe = { kind: 'site'; id: number } | { kind: 'machine'; id: string };
 
 export const CAMINHO_LOGIN = '/login';
 
 export const CAMINHOS: Record<string, string> = {
+  visao: '/visao-geral',
   dashboard: '/dashboard',
   history: '/historico',
   dashboards: '/paineis',
@@ -38,7 +37,28 @@ export const normalizarCaminho = (caminho: string): string => {
   return limpo.endsWith('/') ? limpo.slice(0, -1) : limpo;
 };
 
-export const caminhoDaAba = (aba: string): string => CAMINHOS[aba] ?? CAMINHOS.dashboard;
+const buscaDe = (destino: string): string => {
+  const semAncora = destino.split('#')[0];
+  const inicio = semAncora.indexOf('?');
+  return inicio < 0 || inicio === semAncora.length - 1 ? '' : semAncora.slice(inicio);
+};
+
+export const caminhoDaAba = (aba: string): string => CAMINHOS[aba] ?? CAMINHOS.visao;
+
+export const caminhoComFiltro = (aba: string, filtro: Record<string, string>): string => {
+  const busca = new URLSearchParams(filtro).toString();
+  return busca === '' ? caminhoDaAba(aba) : `${caminhoDaAba(aba)}?${busca}`;
+};
+
+export const filtroDaURL = (nome: string): string | null =>
+  new URLSearchParams(window.location.search).get(nome);
+
+const FILTRO_SAIU = 'dockkeeper:filtro-saiu';
+
+export const tirarFiltroDaURL = (): void => {
+  window.history.replaceState(window.history.state, '', window.location.pathname);
+  window.dispatchEvent(new Event(FILTRO_SAIU));
+};
 
 export const abaDoCaminho = (caminho: string): string | null =>
   ABA_POR_CAMINHO[normalizarCaminho(caminho)] ?? null;
@@ -66,30 +86,38 @@ export const caminhoDoDetalhe = (detalhe: Detalhe): string =>
     ? `/unidades/${detalhe.id}`
     : `/maquinas/${encodeURIComponent(detalhe.id)}`;
 
-export const painelDaAba = (aba: string, atual: PanelId): PanelId => {
-  if (PANELS[atual].tabs.includes(aba)) return atual;
-  return PANEL_IDS.find((id) => PANELS[id].tabs.includes(aba)) ?? atual;
-};
-
 export const useRota = () => {
   const [caminho, setCaminho] = useState(() => normalizarCaminho(window.location.pathname));
+  const [busca, setBusca] = useState(() => window.location.search);
+  const [chegada, setChegada] = useState(0);
 
   useEffect(() => {
-    const aoVoltar = () => setCaminho(normalizarCaminho(window.location.pathname));
+    const aoVoltar = () => {
+      setCaminho(normalizarCaminho(window.location.pathname));
+      setBusca(window.location.search);
+      setChegada((n) => n + 1);
+    };
+    const aoTirarFiltro = () => setBusca(window.location.search);
     window.addEventListener('popstate', aoVoltar);
-    return () => window.removeEventListener('popstate', aoVoltar);
+    window.addEventListener(FILTRO_SAIU, aoTirarFiltro);
+    return () => {
+      window.removeEventListener('popstate', aoVoltar);
+      window.removeEventListener(FILTRO_SAIU, aoTirarFiltro);
+    };
   }, []);
 
   const navegar = useCallback((destino: string, opcoes: { substituir?: boolean } = {}) => {
     const alvo = normalizarCaminho(destino);
-    if (alvo === normalizarCaminho(window.location.pathname)) {
-      setCaminho(alvo);
-      return;
+    const novaBusca = buscaDe(destino);
+    const caminhoAtual = normalizarCaminho(window.location.pathname);
+    if (`${alvo}${novaBusca}` !== `${caminhoAtual}${window.location.search}`) {
+      if (opcoes.substituir) window.history.replaceState({}, '', `${alvo}${novaBusca}`);
+      else window.history.pushState({}, '', `${alvo}${novaBusca}`);
+      if (alvo === caminhoAtual) setChegada((n) => n + 1);
     }
-    if (opcoes.substituir) window.history.replaceState({}, '', alvo);
-    else window.history.pushState({}, '', alvo);
     setCaminho(alvo);
+    setBusca(novaBusca);
   }, []);
 
-  return { caminho, navegar };
+  return { caminho, busca, chegada, navegar };
 };

@@ -94,7 +94,7 @@ const renderizar = () =>
   render(
     <SessionContext.Provider value={sessao}>
       <SiteScopeContext.Provider value={escopo}>
-        <NavigationContext.Provider value={{ openSite: vi.fn(), openMachine: vi.fn(), goBack: vi.fn() }}>
+        <NavigationContext.Provider value={{ openSite: vi.fn(), openMachine: vi.fn(), goBack: vi.fn(), abrir: vi.fn() }}>
           <DialogContext.Provider value={dialogo}>
             <Dashboard />
           </DialogContext.Provider>

@@ -48,7 +48,7 @@ describe('logo do DockKeeper', () => {
     render(
       <SessionContext.Provider value={sessao}>
         <SiteScopeContext.Provider value={escopo}>
-          <Sidebar activeTab="dashboard" setActiveTab={vi.fn()} panel="dev" setPanel={vi.fn()} />
+          <Sidebar abaAtiva="dashboard" abrirAba={vi.fn()} />
         </SiteScopeContext.Provider>
       </SessionContext.Provider>,
     );

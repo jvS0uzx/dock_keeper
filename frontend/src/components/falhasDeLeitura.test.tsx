@@ -52,7 +52,7 @@ const renderizar = (tela: ReactElement, numericSiteId: number | null = null) => 
     <SessionContext.Provider value={sessao}>
       <SiteScopeContext.Provider value={escopo}>
         <DialogContext.Provider value={dialogo}>
-          <NavigationContext.Provider value={{ openSite: vi.fn(), openMachine: vi.fn(), goBack: vi.fn() }}>
+          <NavigationContext.Provider value={{ openSite: vi.fn(), openMachine: vi.fn(), goBack: vi.fn(), abrir: vi.fn() }}>
             {tela}
           </NavigationContext.Provider>
         </DialogContext.Provider>

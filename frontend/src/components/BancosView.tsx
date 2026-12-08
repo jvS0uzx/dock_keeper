@@ -12,6 +12,7 @@ import {
   type PostgresInstanciaRecord,
 } from '../lib/api';
 import { formatDateTime, relativeTime } from '../lib/format';
+import { linhasDosBancos } from '../lib/bancos';
 import { useSiteScope } from './ui/site-scope-context';
 import { POLL } from '../lib/polling';
 
@@ -300,6 +301,8 @@ const BancosView = () => {
 
   const resumo = useMemo(() => resumir(visiveis), [visiveis]);
 
+  const linhas = useMemo(() => linhasDosBancos(visiveis), [visiveis]);
+
   const detalhe = useMemo(
     () => visiveis.find((instancia) => instancia.id === selecionada) ?? null,
     [visiveis, selecionada],
@@ -337,8 +340,9 @@ const BancosView = () => {
         <div>
           <h1 className="page-title">Bancos de Dados</h1>
           <p className="page-desc">
-            Instâncias de banco descobertas nos servidores monitorados. Abra uma linha para ver a
-            identificação, a configuração do motor e as bases, e clique numa base para ver o esquema.
+            Bases das instâncias descobertas nos servidores monitorados, uma por linha. Abra uma linha
+            para ver a identificação, a configuração do motor e as bases da instância, e clique numa
+            base para ver o esquema.
           </p>
         </div>
 
@@ -406,14 +410,15 @@ const BancosView = () => {
       </div>
 
       <div className="panel p-6">
-        <h2 className="eyebrow mb-6">Instâncias descobertas</h2>
+        <h2 className="eyebrow mb-6">Bases por instância</h2>
         {loading ? (
           <p className="text-sm text-text-mut">Carregando...</p>
         ) : (
           <div className="overflow-x-auto custom-scrollbar">
-            <table className="table-base min-w-[680px]">
+            <table className="table-base min-w-[760px]">
               <thead>
                 <tr>
+                  <th>Base</th>
                   <th>Motor</th>
                   <th>Instância</th>
                   <th>Papel</th>
@@ -422,10 +427,10 @@ const BancosView = () => {
                 </tr>
               </thead>
               <tbody>
-                {visiveis.length === 0 ? (
+                {linhas.length === 0 ? (
                   carga.error && !carga.lastOk ? null : (
                     <tr>
-                      <td colSpan={5} className="py-8 text-center text-text-mut">
+                      <td colSpan={6} className="py-8 text-center text-text-mut">
                         {instancias.length === 0
                           ? 'Nenhuma instância de banco descoberta.'
                           : 'Nenhuma instância corresponde aos filtros.'}
@@ -433,15 +438,16 @@ const BancosView = () => {
                     </tr>
                   )
                 ) : (
-                  visiveis.map((instancia) => {
+                  linhas.map(({ instancia, base }) => {
                     const papel = marcaDoPapel(instancia.papel);
                     const marca = marcaDoEstado(instancia.estado);
                     const aberta = detalhe?.id === instancia.id;
+                    const tamanho = base === null ? null : base.tamanho_bytes;
 
                     return (
                       <tr
-                        key={instancia.id}
-                        data-testid="instancia"
+                        key={`${instancia.id}:${base?.nome ?? ''}`}
+                        data-testid="linha-de-base"
                         role="button"
                         tabIndex={0}
                         aria-haspopup="dialog"
@@ -455,42 +461,33 @@ const BancosView = () => {
                         }}
                         className={`cursor-pointer ${aberta ? 'bg-ink-850' : ''}`}
                       >
-                        <td data-testid="instancia-motor">
+                        <td data-testid="linha-base">
+                          <span className={`mono-data ${base === null ? 'text-text-faint' : 'text-text-hi'}`}>
+                            {base === null ? TRAVESSAO : base.nome}
+                          </span>
+                        </td>
+                        <td data-testid="linha-motor">
                           <span className="font-medium text-text-hi">{motorComVersao(instancia)}</span>
                         </td>
-                        <td>
+                        <td data-testid="linha-instancia">
                           <div className="flex flex-col">
                             <span className="font-medium text-text-hi">{instancia.servidor_nome}</span>
-                            <span className="mono-data text-xs text-text-faint" data-testid="instancia-endereco">
-                              {enderecoDe(instancia)}
-                            </span>
+                            <span className="mono-data text-xs text-text-faint">{enderecoDe(instancia)}</span>
                           </div>
                         </td>
-                        <td data-testid="instancia-papel">
+                        <td data-testid="linha-papel">
                           <span className={`badge ${papel.classe}`} title={papel.titulo}>{papel.texto}</span>
                         </td>
-                        <td data-testid="instancia-estado">
+                        <td data-testid="linha-estado">
                           <div className="flex flex-col items-start gap-1">
                             <span className={`badge ${marca.classe}`} title={marca.titulo}>{marca.texto}</span>
                             {instancia.estado !== 'ativo' && instancia.motivo !== '' && (
-                              <span data-testid="instancia-motivo" className="whitespace-normal text-xs text-warn">
-                                {instancia.motivo}
-                              </span>
+                              <span className="whitespace-normal text-xs text-warn">{instancia.motivo}</span>
                             )}
                           </div>
                         </td>
-                        <td className="text-right">
-                          <div className="flex flex-col items-end">
-                            <span
-                              data-testid="instancia-tamanho"
-                              className={`mono-data ${classeDoNumero(instancia.tamanho_total_bytes)}`}
-                            >
-                              {formatarBytes(instancia.tamanho_total_bytes)}
-                            </span>
-                            <span className="text-xs text-text-faint" data-testid="instancia-bases">
-                              {instancia.total_bases === 1 ? '1 base' : `${instancia.total_bases} bases`}
-                            </span>
-                          </div>
+                        <td data-testid="linha-tamanho" className={`text-right mono-data ${classeDoNumero(tamanho)}`}>
+                          {formatarBytes(tamanho)}
                         </td>
                       </tr>
                     );

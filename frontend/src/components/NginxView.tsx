@@ -23,7 +23,7 @@ import {
   type BalanceadorDaMalha,
   type SeveridadeDoDestino,
 } from '../lib/upstream';
-import { hasGlobalAdmin } from '../lib/panels';
+import { hasGlobalAdmin } from '../lib/session';
 import { useDialog } from './ui/dialog-context';
 import { useSession } from './ui/session-context';
 import Select from './ui/Select';

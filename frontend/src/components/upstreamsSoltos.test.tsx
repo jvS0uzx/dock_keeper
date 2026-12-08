@@ -106,7 +106,7 @@ const renderizar = (tela: React.ReactElement, accesses: SiteAccess[] = [{ site_i
   return render(
     <SessionContext.Provider value={sessao}>
       <SiteScopeContext.Provider value={escopo}>
-        <NavigationContext.Provider value={{ openSite: vi.fn(), openMachine: vi.fn(), goBack: vi.fn() }}>
+        <NavigationContext.Provider value={{ openSite: vi.fn(), openMachine: vi.fn(), goBack: vi.fn(), abrir: vi.fn() }}>
           <DialogContext.Provider value={dialogo}>{tela}</DialogContext.Provider>
         </NavigationContext.Provider>
       </SiteScopeContext.Provider>

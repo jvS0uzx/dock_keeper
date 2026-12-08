@@ -702,8 +702,9 @@ export const api = {
     return request<AlertItem>(`/api/alerts/resolve?id=${id}`, send('POST'));
   },
 
-  async liveMetrics(signal?: AbortSignal): Promise<LiveMetrics> {
-    const data = await request<Partial<LiveMetrics>>('/api/metrics/live', { signal });
+  async liveMetrics(signal?: AbortSignal, siteId: number | null = null): Promise<LiveMetrics> {
+    const qs = siteId === null ? '' : `?site_id=${siteId}`;
+    const data = await request<Partial<LiveMetrics>>(`/api/metrics/live${qs}`, { signal });
     return {
       servers: (data.servers ?? []).map((s) => ({
         ...s,
@@ -817,8 +818,9 @@ export const api = {
     return request<unknown>(`/api/servers?id=${encodeURIComponent(id)}`, send('DELETE'));
   },
 
-  async domains(): Promise<DomainRecord[]> {
-    return asArray<DomainRecord>(await request('/api/ssl/domains'));
+  async domains(siteId: number | null = null, signal?: AbortSignal): Promise<DomainRecord[]> {
+    const qs = siteId === null ? '' : `?site_id=${siteId}`;
+    return asArray<DomainRecord>(await request(`/api/ssl/domains${qs}`, { signal }));
   },
 
   createDomain(domain: string) {

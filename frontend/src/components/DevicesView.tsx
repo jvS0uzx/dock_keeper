@@ -4,7 +4,7 @@ import {
 } from 'lucide-react';
 import { api, apiErrorMessage as messageOf, type DeviceKind, type DeviceRecord, type EnrollToken } from '../lib/api';
 import { formatDateTime, relativeTime } from '../lib/format';
-import { hasGlobalAdmin } from '../lib/panels';
+import { hasGlobalAdmin } from '../lib/session';
 import { useSession } from './ui/session-context';
 import { useDialog } from './ui/dialog-context';
 import { useSiteScope } from './ui/site-scope-context';

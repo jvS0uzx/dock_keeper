@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 
 import ContainersView from './ContainersView';
 import { DialogContext, type DialogApi } from './ui/dialog-context';
+import { SiteScopeContext, type SiteScopeState } from './ui/site-scope-context';
 import { SessionContext, type SessionState } from './ui/session-context';
 
 class StreamFalso {
@@ -53,11 +54,22 @@ const sessao: SessionState = {
 
 const dialogo: DialogApi = { confirm: vi.fn(), prompt: vi.fn(), notify: vi.fn() };
 
+const escopo: SiteScopeState = {
+  siteId: 'all',
+  numericSiteId: null,
+  setSiteId: vi.fn(),
+  sites: [],
+  siteName: () => '',
+  reloadSites: vi.fn(),
+};
+
 const renderizar = () =>
   render(
     <SessionContext.Provider value={sessao}>
       <DialogContext.Provider value={dialogo}>
-        <ContainersView />
+        <SiteScopeContext.Provider value={escopo}>
+          <ContainersView />
+        </SiteScopeContext.Provider>
       </DialogContext.Provider>
     </SessionContext.Provider>,
   );

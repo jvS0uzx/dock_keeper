@@ -1,21 +1,38 @@
-import { useId, useMemo, useState } from 'react';
-import { Table2, TriangleAlert, Waypoints, X } from 'lucide-react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type PointerEvent as EventoDePonteiro,
+  type ReactNode,
+} from 'react';
+import { Maximize, Table2, TriangleAlert, Waypoints, X, ZoomIn, ZoomOut } from 'lucide-react';
 
 import Select from './ui/Select';
 import { relativeTime } from '../lib/format';
 import {
   ALTURA_DA_COLUNA,
   ALTURA_DO_CABECALHO,
+  PASSO_DO_ZOOM,
   SALTOS_MAXIMOS,
   SALTOS_MINIMOS,
+  aproximar,
   calcularLayout,
+  deslocar,
   idDaTabela,
+  pontoNoDesenho,
   schemaPadrao,
   schemasDoEsquema,
+  vistaInicial,
   type ArestaDoDiagrama,
   type EsquemaDaBase,
+  type LayoutDoDiagrama,
   type NoDoDiagrama,
   type TabelaDoEsquema,
+  type Tamanho,
+  type Vista,
 } from '../lib/erd';
 
 const TRAVESSAO = '—';
@@ -150,6 +167,164 @@ const NoDaTabela = ({
         </text>
       )}
     </g>
+  );
+};
+
+const LIMIAR_DO_ARRASTO = 3;
+
+interface Arrasto {
+  ponteiro: number;
+  x: number;
+  y: number;
+  vista: Vista;
+  moveu: boolean;
+}
+
+const centroDa = (vista: Vista) => ({ x: vista.x + vista.largura / 2, y: vista.y + vista.altura / 2 });
+
+const VistaDoDiagrama = ({
+  layout,
+  rotulo,
+  children,
+}: {
+  layout: LayoutDoDiagrama;
+  rotulo: string;
+  children: ReactNode;
+}) => {
+  const areaRef = useRef<HTMLDivElement>(null);
+  const [area, setArea] = useState<Tamanho>({ largura: 0, altura: 0 });
+  const inicial = useMemo(() => vistaInicial(layout, area), [layout, area]);
+  const [vista, setVista] = useState<Vista>(inicial);
+  const [inicialAplicada, setInicialAplicada] = useState(inicial);
+  const arrasto = useRef<Arrasto | null>(null);
+  const arrastou = useRef(false);
+
+  if (inicialAplicada !== inicial) {
+    setInicialAplicada(inicial);
+    setVista(inicial);
+  }
+
+  useLayoutEffect(() => {
+    const elemento = areaRef.current;
+    if (!elemento) return;
+    const medir = () =>
+      setArea((atual) =>
+        atual.largura === elemento.clientWidth && atual.altura === elemento.clientHeight
+          ? atual
+          : { largura: elemento.clientWidth, altura: elemento.clientHeight },
+      );
+    medir();
+    if (typeof ResizeObserver === 'undefined') return;
+    const observador = new ResizeObserver(medir);
+    observador.observe(elemento);
+    return () => observador.disconnect();
+  }, []);
+
+  useEffect(() => {
+    const elemento = areaRef.current;
+    if (!elemento) return;
+    const aoRolar = (evento: WheelEvent) => {
+      evento.preventDefault();
+      if (evento.deltaY === 0 || area.largura <= 0 || area.altura <= 0) return;
+      const caixa = elemento.getBoundingClientRect();
+      const fator = evento.deltaY < 0 ? PASSO_DO_ZOOM : 1 / PASSO_DO_ZOOM;
+      const px = evento.clientX - caixa.left;
+      const py = evento.clientY - caixa.top;
+      setVista((atual) => aproximar(atual, fator, pontoNoDesenho(atual, area, px, py), inicial));
+    };
+    elemento.addEventListener('wheel', aoRolar, { passive: false });
+    return () => elemento.removeEventListener('wheel', aoRolar);
+  }, [area, inicial]);
+
+  const zoomNoCentro = (fator: number) => setVista((atual) => aproximar(atual, fator, centroDa(atual), inicial));
+
+  const aoApertar = (evento: EventoDePonteiro<SVGSVGElement>) => {
+    if (evento.button !== 0) return;
+    arrastou.current = false;
+    arrasto.current = { ponteiro: evento.pointerId, x: evento.clientX, y: evento.clientY, vista, moveu: false };
+  };
+
+  const aoMover = (evento: EventoDePonteiro<SVGSVGElement>) => {
+    const atual = arrasto.current;
+    if (!atual || atual.ponteiro !== evento.pointerId || area.largura <= 0) return;
+    const dx = evento.clientX - atual.x;
+    const dy = evento.clientY - atual.y;
+    if (!atual.moveu) {
+      if (Math.abs(dx) <= LIMIAR_DO_ARRASTO && Math.abs(dy) <= LIMIAR_DO_ARRASTO) return;
+      atual.moveu = true;
+      evento.currentTarget.setPointerCapture?.(evento.pointerId);
+    }
+    const razao = atual.vista.largura / area.largura;
+    setVista(deslocar(atual.vista, -dx * razao, -dy * razao));
+  };
+
+  const aoSoltar = (evento: EventoDePonteiro<SVGSVGElement>) => {
+    const atual = arrasto.current;
+    if (!atual || atual.ponteiro !== evento.pointerId) return;
+    arrastou.current = atual.moveu;
+    arrasto.current = null;
+  };
+
+  return (
+    <div
+      ref={areaRef}
+      data-testid="area-do-diagrama"
+      className="panel relative h-[60vh] min-h-[320px] min-w-0 flex-1 overflow-hidden"
+    >
+      <svg
+        data-testid="tela-do-diagrama"
+        viewBox={`${vista.x} ${vista.y} ${vista.largura} ${vista.altura}`}
+        width="100%"
+        height="100%"
+        preserveAspectRatio="xMidYMid meet"
+        role="img"
+        aria-label={rotulo}
+        className="block cursor-grab touch-none select-none active:cursor-grabbing"
+        onPointerDown={aoApertar}
+        onPointerMove={aoMover}
+        onPointerUp={aoSoltar}
+        onPointerCancel={aoSoltar}
+        onClickCapture={(evento) => {
+          if (!arrastou.current) return;
+          arrastou.current = false;
+          evento.stopPropagation();
+        }}
+        onDoubleClick={(evento) => {
+          if ((evento.target as Element).closest('[data-tabela]') === null) setVista(inicial);
+        }}
+      >
+        {children}
+      </svg>
+      <div className="absolute right-2 top-2 flex gap-1">
+        <button
+          type="button"
+          aria-label="Aproximar"
+          title="Aproximar"
+          className="btn btn-ghost btn-sm bg-ink-900"
+          onClick={() => zoomNoCentro(PASSO_DO_ZOOM)}
+        >
+          <ZoomIn size={14} strokeWidth={1.75} />
+        </button>
+        <button
+          type="button"
+          aria-label="Afastar"
+          title="Afastar"
+          className="btn btn-ghost btn-sm bg-ink-900"
+          onClick={() => zoomNoCentro(1 / PASSO_DO_ZOOM)}
+        >
+          <ZoomOut size={14} strokeWidth={1.75} />
+        </button>
+        <button
+          type="button"
+          aria-label="Ajustar ao desenho"
+          title="Ajustar ao desenho"
+          className="btn btn-ghost btn-sm bg-ink-900"
+          onClick={() => setVista(inicial)}
+        >
+          <Maximize size={14} strokeWidth={1.75} />
+        </button>
+      </div>
+    </div>
   );
 };
 
@@ -301,71 +476,64 @@ const EsquemaDiagrama = ({
       </div>
 
       <div className="flex flex-col gap-4 lg:flex-row">
-        <div className="panel min-h-[280px] flex-1 overflow-auto custom-scrollbar p-2">
-          {layout.nos.length === 0 ? (
+        {layout.nos.length === 0 ? (
+          <div className="panel min-h-[280px] flex-1 p-2">
             <p data-testid="schema-sem-relacao" className="p-4 text-xs text-text-mut">
               Nenhuma chave estrangeira entre as tabelas deste schema. As tabelas aparecem na lista
               ao lado.
             </p>
-          ) : (
-            <svg
-              data-testid="tela-do-diagrama"
-              viewBox={`0 0 ${layout.largura} ${layout.altura}`}
-              width={layout.largura}
-              height={layout.altura}
-              role="img"
-              aria-label={`Diagrama do esquema ${schema ?? ''} da base ${esquema.base}`}
-            >
-              <defs>
-                <marker
-                  id={`seta-${marcador}`}
-                  markerWidth="8"
-                  markerHeight="8"
-                  refX="7"
-                  refY="4"
-                  orient="auto"
-                >
-                  <path d="M 0 0 L 8 4 L 0 8 z" fill="var(--color-text-faint)" />
-                </marker>
-              </defs>
+          </div>
+        ) : (
+          <VistaDoDiagrama layout={layout} rotulo={`Diagrama do esquema ${schema ?? ''} da base ${esquema.base}`}>
+            <defs>
+              <marker
+                id={`seta-${marcador}`}
+                markerWidth="8"
+                markerHeight="8"
+                refX="7"
+                refY="4"
+                orient="auto"
+              >
+                <path d="M 0 0 L 8 4 L 0 8 z" fill="var(--color-text-faint)" />
+              </marker>
+            </defs>
 
-              {layout.arestas.map((aresta) => (
-                <g key={aresta.id} data-testid="aresta-do-diagrama" data-auto={aresta.auto}>
-                  <path
-                    d={caminhoDaAresta(aresta)}
-                    fill="none"
-                    stroke="var(--color-text-faint)"
-                    strokeWidth="1.5"
-                    strokeOpacity="0.55"
-                    markerEnd={`url(#seta-${marcador})`}
-                  />
-                  <text
-                    x={aresta.rotuloX}
-                    y={aresta.rotuloY}
-                    textAnchor="middle"
-                    fill="var(--color-text-mut)"
-                    fontSize="9"
-                    fontFamily="var(--font-mono)"
-                    stroke="var(--color-ink-900)"
-                    strokeWidth="3"
-                    paintOrder="stroke"
-                  >
-                    {aresta.rotulo}
-                  </text>
-                </g>
-              ))}
-
-              {layout.nos.map((no) => (
-                <NoDaTabela
-                  key={no.id}
-                  no={no}
-                  emFoco={no.id === layout.raiz}
-                  aoFocar={(id) => setRaiz((atual) => (atual === id ? '' : id))}
+            {layout.arestas.map((aresta) => (
+              <g key={aresta.id} data-testid="aresta-do-diagrama" data-auto={aresta.auto}>
+                <path
+                  d={caminhoDaAresta(aresta)}
+                  fill="none"
+                  stroke="var(--color-text-faint)"
+                  strokeWidth="1.5"
+                  strokeOpacity="0.55"
+                  markerEnd={`url(#seta-${marcador})`}
                 />
-              ))}
-            </svg>
-          )}
-        </div>
+                <text
+                  x={aresta.rotuloX}
+                  y={aresta.rotuloY}
+                  textAnchor="middle"
+                  fill="var(--color-text-mut)"
+                  fontSize="9"
+                  fontFamily="var(--font-mono)"
+                  stroke="var(--color-ink-900)"
+                  strokeWidth="3"
+                  paintOrder="stroke"
+                >
+                  {aresta.rotulo}
+                </text>
+              </g>
+            ))}
+
+            {layout.nos.map((no) => (
+              <NoDaTabela
+                key={no.id}
+                no={no}
+                emFoco={no.id === layout.raiz}
+                aoFocar={(id) => setRaiz((atual) => (atual === id ? '' : id))}
+              />
+            ))}
+          </VistaDoDiagrama>
+        )}
 
         {completo.orfas.length > 0 && (
           <aside className="panel w-full p-4 lg:w-72" data-testid="tabelas-sem-relacao">

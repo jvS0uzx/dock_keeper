@@ -23,9 +23,13 @@ import {
   alturaVisivel,
   centroDaLinha,
 } from '../lib/malhaLayout';
-import { hasGlobalAdmin } from '../lib/panels';
+import { hasGlobalAdmin } from '../lib/session';
 import { useDialog } from './ui/dialog-context';
 import { useSession } from './ui/session-context';
+import { useSiteScope } from './ui/site-scope-context';
+import FiltroDeChegada from './ui/FiltroDeChegada';
+import { filtroDaURL, tirarFiltroDaURL } from '../lib/rotas';
+import { FILTRO_SEM_COLETA, servidoresSemColeta } from '../lib/visaoGeral';
 import {
   formatBytes,
   formatDateTime,
@@ -791,6 +795,8 @@ interface DiskPoint {
 }
 
 export default function Dashboard() {
+  const { numericSiteId } = useSiteScope();
+  const [soSemColeta, setSoSemColeta] = useState(() => filtroDaURL('filtro') === FILTRO_SEM_COLETA);
   const [servers, setServers] = useState<ServerLiveStat[]>([]);
   const [containers, setContainers] = useState<ContainerLiveStat[]>([]);
   const [loadBalancing, setLoadBalancing] = useState<LbStat[]>([]);
@@ -814,7 +820,7 @@ export default function Dashboard() {
 
   const recarregarVivo = useCallback(() => {
     api
-      .liveMetrics()
+      .liveMetrics(undefined, numericSiteId)
       .then((data) => {
         setServers(data.servers);
         setContainers(data.containers);
@@ -824,12 +830,12 @@ export default function Dashboard() {
         cargaOk();
       })
       .catch((err) => cargaFail(err, 'Falha ao ler as métricas ao vivo.'));
-  }, [cargaOk, cargaFail]);
+  }, [numericSiteId, cargaOk, cargaFail]);
 
   useEffect(() => {
     const controller = new AbortController();
     const fetchMetrics = () => {
-      api.liveMetrics(controller.signal)
+      api.liveMetrics(controller.signal, numericSiteId)
         .then((data) => {
           setServers(data.servers);
           setContainers(data.containers);
@@ -848,7 +854,7 @@ export default function Dashboard() {
       clearInterval(interval);
       controller.abort();
     };
-  }, [cargaOk, cargaFail]);
+  }, [numericSiteId, cargaOk, cargaFail]);
 
   useEffect(() => {
     if (selectedServerId === 'all') return;
@@ -904,7 +910,13 @@ export default function Dashboard() {
   const marcasDoDisco = marcasDoEixoDeTempo(inicioDoDisco, fimDoDisco);
 
   const isUp = onlineServers.length > 0;
-  const offlineCount = scopedServers.length - onlineServers.length;
+  const semColeta = servidoresSemColeta(scopedServers).length;
+  const offlineCount = soSemColeta ? semColeta : scopedServers.length - onlineServers.length;
+
+  const mostrarTodos = () => {
+    setSoSemColeta(false);
+    tirarFiltroDaURL();
+  };
 
   const uniqueServers = useMemo(() => {
     const byIp = new Map<string, ServerLiveStat>();
@@ -928,6 +940,13 @@ export default function Dashboard() {
     <div className="min-h-full px-4 pb-4 pt-2 md:px-6 md:pb-6 md:pt-3 lg:px-8 lg:pb-8 lg:pt-4 anim-rise">
       <LoadNotice error={carga.error} lastOk={carga.lastOk} className="mb-4" />
       <LoadNotice error={disco.error} lastOk={disco.lastOk} className="mb-4" />
+      {soSemColeta && (
+        <FiltroDeChegada
+          rotulo="Servidores sem coleta, sem contar as estações"
+          contagem={semColeta}
+          aoLimpar={mostrarTodos}
+        />
+      )}
       <div className="panel p-4 flex flex-wrap items-center gap-6 mb-6 relative z-50">
         <div className="flex items-center gap-3">
           <Filter size={16} strokeWidth={1.75} className="text-text-faint" />

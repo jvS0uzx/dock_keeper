@@ -19,6 +19,20 @@ abaixo dela são o histórico de entregas na `main` antes da numeração.
   no alerta e nas linhas de `alert_deliveries`.
 - Severidade `high` aparece como "Alta" na tela de Alertas, com cor própria
   (`--color-high`, `.badge-high`) e opção no filtro.
+- Tela Visão geral (`/visao-geral`), a nova tela inicial: alertas abertos por
+  severidade, servidores sem coleta (estações ficam de fora), containers parados
+  com alerta aberto e certificados válidos que vencem em até 30 dias. Cada número
+  abre a tela de destino já filtrada, com a mesma contagem; cada bloco mostra o
+  erro só da sua fonte; com tudo em ordem, a tela diz que nada está fora do
+  normal. Sem rota nova no backend.
+- Filtro de chegada em Monitor (`?filtro=sem-coleta`), Containers
+  (`?filtro=parados-com-alerta`) e SSL & Domínios (`?filtro=vencem-em-30-dias`),
+  e Alertas aceita `?severidade=`. Uma etiqueta mostra o filtro e a contagem, e
+  "Mostrar todos" tira o filtro da tela e da URL.
+- Coluna Servidor em Containers.
+- Diagrama do esquema com zoom e arrasto: abre enquadrado, a roda aproxima e
+  afasta no ponto do cursor, o arrasto desloca, o duplo clique no fundo volta ao
+  ajuste, e há os botões Aproximar, Afastar e Ajustar ao desenho.
 
 ### Mudado
 
@@ -49,6 +63,18 @@ abaixo dela são o histórico de entregas na `main` antes da numeração.
 - `docs/configuracao.md` e `.env.example` passam a trazer os padrões da eleição
   da malha que o código usa: `MALHA_ELEICAO_INTERVAL=1m`,
   `MALHA_MARGEM_TROCA_PCT=25`, `MALHA_CICLOS_TROCA=2`.
+- O menu deixa de alternar entre os painéis "Infra / Dev" e "Suporte TI" e
+  passa a ter quatro seções: Operação, Infraestrutura, Investigação e
+  Administração. Alertas, Gráficos e Logs & Segurança ganham abas internas
+  (Alertas e Regras; Painéis e Histórico; Busca de logs e Portas e acessos), cada
+  uma com o caminho de antes. "Dashboard Geral" passa a se chamar Monitor. A
+  escolha de painel no `localStorage` (`dockkeeper.panel`) deixa de ser lida.
+- O seletor de unidade aparece só nas telas que filtram por unidade, e a escolha
+  se mantém ao trocar de tela. Monitor, Containers e SSL & Domínios passam a
+  filtrar pela unidade escolhida.
+- Bancos de Dados mostra uma linha por base, com base, motor, instância, papel,
+  estado e tamanho. Instância sem base visível continua com uma linha.
+- Em Servidores, o nome é a primeira coluna e fica fixo na rolagem lateral.
 
 ### Corrigido
 

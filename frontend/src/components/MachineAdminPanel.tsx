@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { ShieldCheck, X } from 'lucide-react';
 
 import { api, apiErrorMessage, type ServerLiveStat } from '../lib/api';
-import { hasGlobalAdmin } from '../lib/panels';
+import { hasGlobalAdmin } from '../lib/session';
 import { useDialog } from './ui/dialog-context';
 import { useSession } from './ui/session-context';
 import LoadNotice from './ui/LoadNotice';

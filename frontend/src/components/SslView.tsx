@@ -8,6 +8,10 @@ import { relativeTime } from '../lib/format';
 import { useDialog } from './ui/dialog-context';
 import { useRole } from './ui/session-context';
 import { POLL } from '../lib/polling';
+import { filtroDaURL, tirarFiltroDaURL } from '../lib/rotas';
+import { FILTRO_VENCEM_EM_30_DIAS, JANELA_DE_VENCIMENTO_DIAS, certificadosAVencer } from '../lib/visaoGeral';
+import { useSiteScope } from './ui/site-scope-context';
+import FiltroDeChegada from './ui/FiltroDeChegada';
 
 type Status = 'valid' | 'warning' | 'expired' | 'pending';
 
@@ -39,6 +43,8 @@ const RECHECK_SETTLE_MS = 2500;
 const SslView = () => {
   const dialog = useDialog();
   const { canOperate } = useRole();
+  const { numericSiteId } = useSiteScope();
+  const [soAVencer, setSoAVencer] = useState(() => filtroDaURL('filtro') === FILTRO_VENCEM_EM_30_DIAS);
   const timeouts = useRef<number[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [domains, setDomains] = useState<DomainItem[]>([]);
@@ -52,17 +58,25 @@ const SslView = () => {
   const [discovered, setDiscovered] = useState<DiscoveredDomain[]>([]);
   const [importing, setImporting] = useState(false);
 
-  const fetchDomains = useCallback(
-    () =>
-      api.domains()
-        .then((lista) => {
-          setDomains(lista);
-          cargaOk();
-        })
-        .catch((e: unknown) => cargaFail(e, 'Falha ao listar os domínios.'))
-        .finally(() => setLoading(false)),
-    [cargaOk, cargaFail],
-  );
+  const leituraDaUnidade = useRef<{ unidade: number | null; controle: AbortController } | null>(null);
+
+  const fetchDomains = useCallback(() => {
+    const leitura = leituraDaUnidade.current;
+    if (leitura === null || leitura.unidade !== numericSiteId) return Promise.resolve();
+    const { signal } = leitura.controle;
+    return api.domains(numericSiteId, signal)
+      .then((lista) => {
+        if (signal.aborted) return;
+        setDomains(lista);
+        cargaOk();
+      })
+      .catch((e: unknown) => {
+        if (!signal.aborted) cargaFail(e, 'Falha ao listar os domínios.');
+      })
+      .finally(() => {
+        if (!signal.aborted) setLoading(false);
+      });
+  }, [numericSiteId, cargaOk, cargaFail]);
 
   const loadDiscovered = useCallback(
     () =>
@@ -77,15 +91,18 @@ const SslView = () => {
 
   useEffect(() => {
     const pending = timeouts.current;
+    const controle = new AbortController();
+    leituraDaUnidade.current = { unidade: numericSiteId, controle };
     fetchDomains();
     loadDiscovered();
     const interval = setInterval(fetchDomains, POLL.certificados);
     return () => {
+      controle.abort();
       clearInterval(interval);
       pending.forEach(clearTimeout);
       pending.length = 0;
     };
-  }, [fetchDomains, loadDiscovered]);
+  }, [numericSiteId, fetchDomains, loadDiscovered]);
 
   const scheduleRefetch = (delay: number, task: () => void = fetchDomains) => {
     timeouts.current.push(window.setTimeout(task, delay));
@@ -179,10 +196,18 @@ const SslView = () => {
     return acc;
   }, [domains]);
 
+  const aVencer = useMemo(() => certificadosAVencer(domains), [domains]);
+
   const filteredDomains = useMemo(
-    () => domains.filter(d => d.domain.toLowerCase().includes(searchTerm.toLowerCase())),
-    [domains, searchTerm],
+    () =>
+      (soAVencer ? aVencer : domains).filter(d => d.domain.toLowerCase().includes(searchTerm.toLowerCase())),
+    [soAVencer, aVencer, domains, searchTerm],
   );
+
+  const mostrarTodos = () => {
+    setSoAVencer(false);
+    tirarFiltroDaURL();
+  };
 
   const statusBadge = (s: Status) => ({
     valid: 'badge badge-ok',
@@ -229,6 +254,14 @@ const SslView = () => {
           </div>
         )}
       </div>
+
+      {soAVencer && (
+        <FiltroDeChegada
+          rotulo={`Válidos que vencem em até ${JANELA_DE_VENCIMENTO_DIAS} dias`}
+          contagem={aVencer.length}
+          aoLimpar={mostrarTodos}
+        />
+      )}
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6 stagger">
         {([
@@ -287,7 +320,14 @@ const SslView = () => {
             </thead>
             <tbody>
               {loading && <tr><td colSpan={canOperate ? 6 : 5} className="py-8 text-center text-text-faint">Carregando domínios...</td></tr>}
-              {!loading && filteredDomains.length === 0 && (
+              {!loading && filteredDomains.length === 0 && soAVencer && domains.length > 0 && (
+                <tr>
+                  <td colSpan={canOperate ? 6 : 5} className="py-8 text-center text-text-faint">
+                    Nenhum certificado válido vence nos próximos {JANELA_DE_VENCIMENTO_DIAS} dias.
+                  </td>
+                </tr>
+              )}
+              {!loading && filteredDomains.length === 0 && !(soAVencer && domains.length > 0) && (
                 <tr>
                   <td colSpan={canOperate ? 6 : 5} className="py-8 text-center text-text-faint">
                     {carga.error && !carga.lastOk ? carga.error : 'Nenhum domínio monitorado.'}

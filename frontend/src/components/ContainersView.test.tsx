@@ -4,6 +4,7 @@ import { semEspera } from '../test/usuario';
 
 import ContainersView from './ContainersView';
 import type { ContainerLiveStat } from '../lib/api';
+import { SiteScopeContext, type SiteScopeState } from './ui/site-scope-context';
 import { SessionContext, type SessionState } from './ui/session-context';
 import { DialogContext, type DialogApi } from './ui/dialog-context';
 import { erroDaApi } from '../test/erroDaApi';
@@ -37,6 +38,15 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
+const escopo: SiteScopeState = {
+  siteId: 'all',
+  numericSiteId: null,
+  setSiteId: vi.fn(),
+  sites: [],
+  siteName: () => '',
+  reloadSites: vi.fn(),
+};
+
 const renderizar = () => {
   const sessao: SessionState = {
     username: 'p',
@@ -49,7 +59,9 @@ const renderizar = () => {
   render(
     <SessionContext.Provider value={sessao}>
       <DialogContext.Provider value={dialogo}>
-        <ContainersView />
+        <SiteScopeContext.Provider value={escopo}>
+          <ContainersView />
+        </SiteScopeContext.Provider>
       </DialogContext.Provider>
     </SessionContext.Provider>,
   );

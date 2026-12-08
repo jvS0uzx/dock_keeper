@@ -155,7 +155,7 @@ describe('BancosView — faixa de resumo', () => {
     ]);
     renderizar();
 
-    await screen.findAllByTestId('instancia');
+    await screen.findAllByTestId('linha-de-base');
     expect(screen.getByTestId('resumo-instancias').textContent).toBe('3');
     expect(screen.getByTestId('resumo-motores').textContent).toBe('2');
     expect(screen.getByTestId('resumo-tamanho').textContent).toBe('80 MB');
@@ -166,53 +166,100 @@ describe('BancosView — faixa de resumo', () => {
     bancos.mockResolvedValue([instancia({ tamanho_total_bytes: null })]);
     renderizar();
 
-    await screen.findByTestId('instancia');
+    await screen.findByTestId('linha-de-base');
     expect(screen.getByTestId('resumo-tamanho').textContent).toBe('—');
     expect(screen.queryByText('0 B')).toBeNull();
   });
 });
 
-describe('BancosView — tabela enxuta', () => {
-  it('junta motor e versão, empilha endereço e mostra tamanho com o número de bases', async () => {
-    bancos.mockResolvedValue([instancia({ total_bases: 4 })]);
+describe('CA12 TI-18 BancosView — uma linha por base', () => {
+  const tresBases = () =>
+    instancia({
+      total_bases: 3,
+      bases: [
+        base({ nome: 'postgres', tamanho_bytes: 8388608 }),
+        base({ nome: 'loja', tamanho_bytes: 41943040 }),
+        base({ nome: 'estoque', tamanho_bytes: null }),
+      ],
+    });
+  const celulas = (testid: string) => screen.getAllByTestId(testid).map((c) => c.textContent);
+
+  it('instância com 3 bases vira 3 linhas com base, motor, instância, papel, estado e tamanho', async () => {
+    bancos.mockResolvedValue([tresBases()]);
     renderizar();
 
-    const linha = within(await screen.findByTestId('instancia'));
-    expect(linha.getByTestId('instancia-motor').textContent).toBe('PostgreSQL 18.0');
-    expect(linha.getByText('VPS-1')).toBeTruthy();
-    expect(linha.getByTestId('instancia-endereco').textContent).toBe('gestao-ativos-postgres · :5432');
-    expect(linha.getByTestId('instancia-papel').textContent).toBe('Primário');
-    expect(linha.getByTestId('instancia-tamanho').textContent).toBe('40 MB');
-    expect(linha.getByTestId('instancia-bases').textContent).toBe('4 bases');
+    expect(await screen.findAllByTestId('linha-de-base')).toHaveLength(3);
+    expect(celulas('linha-base')).toEqual(['estoque', 'loja', 'postgres']);
+    expect(celulas('linha-tamanho')).toEqual(['—', '40 MB', '8 MB']);
+    expect(celulas('linha-motor')).toEqual(Array(3).fill('PostgreSQL 18.0'));
+    expect(celulas('linha-papel')).toEqual(Array(3).fill('Primário'));
+    for (const texto of celulas('linha-instancia')) {
+      expect(texto).toContain('VPS-1');
+      expect(texto).toContain('gestao-ativos-postgres · :5432');
+    }
+    for (const texto of celulas('linha-estado')) expect(texto).toBe('Ativo');
+    expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toEqual([
+      'Base',
+      'Motor',
+      'Instância',
+      'Papel',
+      'Estado',
+      'Tamanho',
+    ]);
+    expect(screen.getByTestId('resumo-instancias').textContent).toBe('1');
+  });
+
+  it('instância sem base vira 1 linha com travessão, sem sumir', async () => {
+    bancos.mockResolvedValue([instancia({ total_bases: 0, bases: [] })]);
+    renderizar();
+
+    const linha = within(await screen.findByTestId('linha-de-base'));
+    expect(linha.getByTestId('linha-base').textContent).toBe('—');
+    expect(linha.getByTestId('linha-tamanho').textContent).toBe('—');
   });
 
   it('versão ausente deixa só o nome do motor, e fora de container o endereço é o servidor', async () => {
     bancos.mockResolvedValue([instancia({ versao: '', em_container: false, container_nome: '' })]);
     renderizar();
 
-    const linha = within(await screen.findByTestId('instancia'));
-    expect(linha.getByTestId('instancia-motor').textContent).toBe('PostgreSQL');
-    expect(linha.getByTestId('instancia-endereco').textContent).toBe('VPS-1 · :5432');
+    const linha = within(await screen.findByTestId('linha-de-base'));
+    expect(linha.getByTestId('linha-motor').textContent).toBe('PostgreSQL');
+    expect(linha.getByTestId('linha-instancia').textContent).toContain('VPS-1 · :5432');
   });
 
-  it('instância fora de ativo mostra o motivo abaixo do estado', async () => {
+  it('instância fora de ativo mostra o motivo junto do estado', async () => {
     bancos.mockResolvedValue([outroMotor()]);
     renderizar();
 
-    const estado = await screen.findByTestId('instancia-estado');
-    expect(within(estado).getByText('Sem acesso')).toBeTruthy();
-    expect(within(estado).getByTestId('instancia-motivo').textContent).toBe(
-      'Sem credencial para o usuário de monitoramento.',
-    );
+    const estado = await screen.findByTestId('linha-estado');
+    expect(estado.textContent).toContain('Sem acesso');
+    expect(estado.textContent).toContain('Sem credencial para o usuário de monitoramento.');
   });
 
-  it('tamanho não medido vira travessão na linha, nunca 0 B', async () => {
-    bancos.mockResolvedValue([instancia({ tamanho_total_bytes: null })]);
+  it('clique em qualquer linha da instância abre o detalhe dela', async () => {
+    const user = semEspera();
+    bancos.mockResolvedValue([tresBases()]);
     renderizar();
 
-    const linha = within(await screen.findByTestId('instancia'));
-    expect(linha.getByTestId('instancia-tamanho').textContent).toBe('—');
-    expect(linha.queryByText('0 B')).toBeNull();
+    await user.click((await screen.findAllByTestId('linha-de-base'))[2]);
+
+    expect(screen.getByRole('dialog', { name: 'Detalhe da instância VPS-1:5432' })).toBeTruthy();
+  });
+
+  it('filtro por servidor, motor e estado vale sobre as linhas', async () => {
+    const user = semEspera();
+    bancos.mockResolvedValue([tresBases(), outroMotor()]);
+    renderizar();
+    expect(await screen.findAllByTestId('linha-de-base')).toHaveLength(4);
+
+    await filtrar(user, 'Motor', 'PostgreSQL');
+    await filtrar(user, 'Estado', 'Ativo');
+    expect(screen.getAllByTestId('linha-de-base')).toHaveLength(3);
+
+    await filtrar(user, 'Motor', 'Todos');
+    await filtrar(user, 'Estado', 'Todos');
+    await filtrar(user, 'Servidor', 'VPS-2');
+    expect(celulas('linha-base')).toEqual(['loja']);
   });
 });
 
@@ -227,11 +274,11 @@ describe('BancosView — filtros', () => {
     const user = semEspera();
     bancos.mockResolvedValue(tres());
     renderizar();
-    expect(await screen.findAllByTestId('instancia')).toHaveLength(3);
+    expect(await screen.findAllByTestId('linha-de-base')).toHaveLength(3);
 
     await filtrar(user, 'Servidor', 'VPS-2');
 
-    const linhas = screen.getAllByTestId('instancia');
+    const linhas = screen.getAllByTestId('linha-de-base');
     expect(linhas).toHaveLength(1);
     expect(within(linhas[0]).getByText('VPS-2')).toBeTruthy();
   });
@@ -240,13 +287,13 @@ describe('BancosView — filtros', () => {
     const user = semEspera();
     bancos.mockResolvedValue(tres());
     renderizar();
-    await screen.findAllByTestId('instancia');
+    await screen.findAllByTestId('linha-de-base');
 
     await filtrar(user, 'Motor', 'MySQL');
 
-    const linhas = screen.getAllByTestId('instancia');
+    const linhas = screen.getAllByTestId('linha-de-base');
     expect(linhas).toHaveLength(1);
-    expect(within(linhas[0]).getByTestId('instancia-motor').textContent).toBe('MySQL 8.4');
+    expect(within(linhas[0]).getByTestId('linha-motor').textContent).toBe('MySQL 8.4');
     expect(screen.getByTestId('resumo-instancias').textContent).toBe('1');
   });
 
@@ -254,11 +301,11 @@ describe('BancosView — filtros', () => {
     const user = semEspera();
     bancos.mockResolvedValue(tres());
     renderizar();
-    await screen.findAllByTestId('instancia');
+    await screen.findAllByTestId('linha-de-base');
 
     await filtrar(user, 'Estado', 'Ativo');
 
-    expect(screen.getAllByTestId('instancia')).toHaveLength(1);
+    expect(screen.getAllByTestId('linha-de-base')).toHaveLength(1);
     expect(screen.getByTestId('resumo-fora-de-ativo').textContent).toBe('0');
   });
 
@@ -266,12 +313,12 @@ describe('BancosView — filtros', () => {
     const user = semEspera();
     bancos.mockResolvedValue([instancia({}), outroMotor()]);
     renderizar();
-    await screen.findAllByTestId('instancia');
+    await screen.findAllByTestId('linha-de-base');
 
     await filtrar(user, 'Servidor', 'VPS-2');
     await filtrar(user, 'Motor', 'PostgreSQL');
 
-    expect(screen.queryAllByTestId('instancia')).toHaveLength(0);
+    expect(screen.queryAllByTestId('linha-de-base')).toHaveLength(0);
     expect(screen.getByText('Nenhuma instância corresponde aos filtros.')).toBeTruthy();
     expect(screen.queryByText('Nenhuma instância de banco descoberta.')).toBeNull();
   });
@@ -448,7 +495,7 @@ describe('BancosView — MySQL e MariaDB', () => {
     bancos.mockResolvedValue(tresMotores());
     renderizar();
 
-    const motores = (await screen.findAllByTestId('instancia-motor')).map((celula) => celula.textContent);
+    const motores = (await screen.findAllByTestId('linha-motor')).map((celula) => celula.textContent);
     expect(motores).toEqual(['PostgreSQL 18.0', 'MySQL 8.4', 'MariaDB 10.11.6']);
     expect(screen.getByTestId('resumo-motores').textContent).toBe('3');
   });
@@ -457,31 +504,31 @@ describe('BancosView — MySQL e MariaDB', () => {
     const user = semEspera();
     bancos.mockResolvedValue(tresMotores());
     renderizar();
-    await screen.findAllByTestId('instancia');
+    await screen.findAllByTestId('linha-de-base');
 
     await user.click(screen.getByRole('combobox', { name: 'Motor' }));
     const opcoes = (await screen.findAllByRole('option')).map((opcao) => opcao.textContent);
     expect(opcoes).toEqual(expect.arrayContaining(['Todos', 'PostgreSQL', 'MySQL', 'MariaDB']));
     await user.click(screen.getByRole('option', { name: 'MariaDB' }));
 
-    const linhas = screen.getAllByTestId('instancia');
+    const linhas = screen.getAllByTestId('linha-de-base');
     expect(linhas).toHaveLength(1);
-    expect(within(linhas[0]).getByTestId('instancia-motor').textContent).toBe('MariaDB 10.11.6');
+    expect(within(linhas[0]).getByTestId('linha-motor').textContent).toBe('MariaDB 10.11.6');
   });
 
   it('os filtros de servidor e estado combinam com o motor novo', async () => {
     const user = semEspera();
     bancos.mockResolvedValue(tresMotores());
     renderizar();
-    await screen.findAllByTestId('instancia');
+    await screen.findAllByTestId('linha-de-base');
 
     await filtrar(user, 'Estado', 'Ativo');
-    expect(screen.getAllByTestId('instancia')).toHaveLength(2);
+    expect(screen.getAllByTestId('linha-de-base')).toHaveLength(2);
 
     await filtrar(user, 'Servidor', 'VPS-4');
-    const linhas = screen.getAllByTestId('instancia');
+    const linhas = screen.getAllByTestId('linha-de-base');
     expect(linhas).toHaveLength(1);
-    expect(within(linhas[0]).getByTestId('instancia-motor').textContent).toBe('MariaDB 10.11.6');
+    expect(within(linhas[0]).getByTestId('linha-motor').textContent).toBe('MariaDB 10.11.6');
   });
 
   it('o painel lateral do MariaDB não mostra linha de WAL vazia', async () => {

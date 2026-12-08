@@ -112,6 +112,61 @@ export interface OpcoesDoLayout {
 
 export const idDaTabela = (schema: string, nome: string): string => `${schema}.${nome}`;
 
+export interface Vista {
+  x: number;
+  y: number;
+  largura: number;
+  altura: number;
+}
+
+export interface Tamanho {
+  largura: number;
+  altura: number;
+}
+
+export const ZOOM_MAXIMO = 8;
+export const ZOOM_MINIMO = 0.5;
+export const PASSO_DO_ZOOM = 1.25;
+
+export const vistaInicial = (desenho: Tamanho, area: Tamanho): Vista => {
+  if (area.largura <= 0 || area.altura <= 0) {
+    return { x: 0, y: 0, largura: desenho.largura, altura: desenho.altura };
+  }
+  const escala = Math.min(area.largura / desenho.largura, area.altura / desenho.altura, 1);
+  const largura = area.largura / escala;
+  const altura = area.altura / escala;
+  return { x: (desenho.largura - largura) / 2, y: (desenho.altura - altura) / 2, largura, altura };
+};
+
+export const aproximar = (
+  vista: Vista,
+  fator: number,
+  foco: { x: number; y: number },
+  inicial: Vista,
+): Vista => {
+  const minima = inicial.largura / ZOOM_MAXIMO;
+  const maxima = inicial.largura / ZOOM_MINIMO;
+  const largura = Math.min(Math.max(vista.largura / fator, minima), maxima);
+  const razao = largura / vista.largura;
+  return {
+    x: foco.x - (foco.x - vista.x) * razao,
+    y: foco.y - (foco.y - vista.y) * razao,
+    largura,
+    altura: vista.altura * razao,
+  };
+};
+
+export const deslocar = (vista: Vista, dx: number, dy: number): Vista => ({
+  ...vista,
+  x: vista.x + dx,
+  y: vista.y + dy,
+});
+
+export const pontoNoDesenho = (vista: Vista, area: Tamanho, px: number, py: number): { x: number; y: number } => ({
+  x: vista.x + (px / area.largura) * vista.largura,
+  y: vista.y + (py / area.altura) * vista.altura,
+});
+
 const comparar = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
 
 const arredondar = (valor: number): number => Math.round(valor * 10) / 10;

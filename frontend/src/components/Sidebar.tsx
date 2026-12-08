@@ -1,12 +1,12 @@
 import {
-  LayoutDashboard, LayoutGrid, Box, Globe, Lock, ShieldAlert, Server, LineChart, BellRing,
+  Activity, LayoutDashboard, LayoutGrid, Box, Globe, Lock, Server, BellRing,
   ScrollText, Network, Map, MonitorSmartphone, Building2, Users, LogOut, KeyRound,
   FileClock, FingerprintPattern, Database,
   type LucideIcon,
 } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api } from '../lib/api';
-import { ADMIN_TABS, PANELS, PANEL_IDS, hasGlobalAdmin, type PanelId } from '../lib/panels';
+import { ABAS_COM_UNIDADE, menuVisivel, unidadeDaTela } from '../lib/menu';
 import { ROLE_LABELS } from '../lib/session';
 import { useSession } from './ui/session-context';
 import { ALL_SITES, useSiteScope } from './ui/site-scope-context';
@@ -16,45 +16,43 @@ import { POLL } from '../lib/polling';
 import { rotuloDaVersao } from '../lib/format';
 
 interface SidebarProps {
-  activeTab: string;
-  setActiveTab: (tab: string) => void;
-  panel: PanelId;
-  setPanel: (panel: PanelId) => void;
+  abaAtiva: string | null;
+  abrirAba: (aba: string) => void;
+  semSeletor?: boolean;
 }
 
-const TABS: Record<string, { label: string; icon: LucideIcon }> = {
-  dashboard: { label: 'Dashboard Geral', icon: LayoutDashboard },
-  history: { label: 'Histórico de Métricas', icon: LineChart },
-  dashboards: { label: 'Painéis', icon: LayoutGrid },
-  containers: { label: 'Containers', icon: Box },
-  bancos: { label: 'Bancos de Dados', icon: Database },
-  nginx: { label: 'Nginx & Tráfego', icon: Globe },
-  ssl: { label: 'SSL & Domínios', icon: Lock },
-  security: { label: 'Segurança & Auditoria', icon: ShieldAlert },
-  servers: { label: 'Servidores', icon: Server },
-  stations: { label: 'Estações', icon: MonitorSmartphone },
-  network: { label: 'Inventário de Rede', icon: Network },
-  floorplan: { label: 'Planta Baixa', icon: Map },
-  sites: { label: 'Unidades', icon: Building2 },
-  devices: { label: 'Dispositivos', icon: FingerprintPattern },
-  alertas: { label: 'Alertas', icon: BellRing },
-  alerts: { label: 'Regras de Alerta', icon: BellRing },
-  logs: { label: 'Logs & Busca', icon: ScrollText },
-  users: { label: 'Usuários', icon: Users },
-  audit: { label: 'Log de Auditoria', icon: FileClock },
+const ICONES: Record<string, LucideIcon> = {
+  visao: LayoutDashboard,
+  alertas: BellRing,
+  unidades: Building2,
+  monitor: Activity,
+  servidores: Server,
+  containers: Box,
+  bancos: Database,
+  nginx: Globe,
+  ssl: Lock,
+  graficos: LayoutGrid,
+  'logs-seguranca': ScrollText,
+  estacoes: MonitorSmartphone,
+  inventario: Network,
+  planta: Map,
+  usuarios: Users,
+  dispositivos: FingerprintPattern,
+  auditoria: FileClock,
 };
 
-
-const Sidebar = ({ activeTab, setActiveTab, panel, setPanel }: SidebarProps) => {
+const Sidebar = ({ abaAtiva, abrirAba, semSeletor = false }: SidebarProps) => {
   const session = useSession();
-  const { siteId, numericSiteId, setSiteId, sites, sitesError } = useSiteScope();
+  const { siteId, setSiteId, sites, siteName, sitesError } = useSiteScope();
   const [alertasAbertos, setAlertasAbertos] = useState(0);
+  const menu = useRef<HTMLElement>(null);
+  const unidadeDoContador = unidadeDaTela('alertas', siteId);
 
   useEffect(() => {
     let vivo = true;
     const carregar = async () => {
       try {
-        const resumo = await api.alertsSummary(numericSiteId);
+        const resumo = await api.alertsSummary(unidadeDoContador);
         if (vivo) setAlertasAbertos(resumo.open);
       } catch {
         return;
@@ -66,11 +64,17 @@ const Sidebar = ({ activeTab, setActiveTab, panel, setPanel }: SidebarProps) => 
       vivo = false;
       clearInterval(timer);
     };
-  }, [numericSiteId]);
+  }, [unidadeDoContador]);
 
-  const visibleTabs = PANELS[panel].tabs.filter(
-    (id) => !ADMIN_TABS.has(id) || hasGlobalAdmin(session.accesses),
-  );
+  const secoes = menuVisivel(session.accesses);
+  const comSeletor = !semSeletor && abaAtiva !== null && ABAS_COM_UNIDADE.has(abaAtiva);
+
+  useEffect(() => {
+    menu.current?.querySelector('[aria-current="page"]')?.scrollIntoView({ block: 'nearest' });
+  }, [abaAtiva, comSeletor]);
+  const tituloDoContador = `${alertasAbertos} alerta(s) em aberto${
+    unidadeDoContador === null ? '' : ` em ${siteName(unidadeDoContador)}`
+  }`;
 
   return (
     <aside className="flex h-full w-64 shrink-0 flex-col border-r border-line bg-ink-900">
@@ -81,28 +85,9 @@ const Sidebar = ({ activeTab, setActiveTab, panel, setPanel }: SidebarProps) => 
             Dock<span className="text-accent">Keeper</span>
           </h1>
         </div>
-        <p className="mt-1 text-xs text-text-mut">{PANELS[panel].description}</p>
       </div>
 
-      <div className="border-b border-line p-3">
-        <div className="grid grid-cols-2 gap-1 rounded-ctrl border border-line bg-ink-850 p-1">
-          {PANEL_IDS.map((id) => (
-            <button
-              key={id}
-              onClick={() => setPanel(id)}
-              className={`rounded-[0.4rem] py-1.5 text-xs font-semibold transition-colors ${
-                panel === id
-                  ? 'bg-ink-750 text-text-hi'
-                  : 'text-text-mut hover:text-text-hi'
-              }`}
-            >
-              {PANELS[id].label}
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {panel === 'suporte' && (
+      {comSeletor && (
         <div className="border-b border-line p-3">
           <label htmlFor="sidebar-site" className="eyebrow mb-1.5 block">
             Unidade
@@ -122,49 +107,54 @@ const Sidebar = ({ activeTab, setActiveTab, panel, setPanel }: SidebarProps) => 
         </div>
       )}
 
-      <nav className="flex-1 overflow-y-auto py-3 custom-scrollbar">
-        <ul className="flex flex-col gap-0.5 px-3">
-          {visibleTabs.map((id) => {
-            const tab = TABS[id];
-            if (!tab) return null;
-
-            const isActive = activeTab === id;
-            const Icon = tab.icon;
-            return (
-              <li key={id}>
-                <button
-                  onClick={() => setActiveTab(id)}
-                  className={`relative flex w-full items-center gap-2.5 rounded-ctrl px-3 py-2 text-sm transition-colors ${
-                    isActive
-                      ? 'bg-ink-850 font-medium text-text-hi'
-                      : 'text-text-mut hover:bg-ink-850 hover:text-text-hi'
-                  }`}
-                >
-                  {isActive && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-accent"
-                    />
-                  )}
-                  <Icon
-                    size={16}
-                    strokeWidth={1.75}
-                    className={isActive ? 'text-accent' : 'text-text-faint'}
-                  />
-                  <span className="truncate">{tab.label}</span>
-                  {id === 'alertas' && alertasAbertos > 0 && (
-                    <span
-                      title={`${alertasAbertos} alerta(s) em aberto`}
-                      className="ml-auto rounded-full bg-crit/15 px-1.5 py-0.5 text-xs font-medium text-crit"
+      <nav ref={menu} className="flex-1 overflow-y-auto py-3 custom-scrollbar">
+        {secoes.map((secao) => (
+          <div key={secao.id} data-secao={secao.id} className="mb-3 last:mb-0">
+            <h2 className="eyebrow px-6 pb-1 pt-1">{secao.rotulo}</h2>
+            <ul className="flex flex-col gap-0.5 px-3">
+              {secao.itens.map((item) => {
+                const ativo = abaAtiva !== null && item.abas.some((a) => a.aba === abaAtiva);
+                const Icon = ICONES[item.id] ?? LayoutDashboard;
+                return (
+                  <li key={item.id}>
+                    <button
+                      type="button"
+                      data-item={item.id}
+                      aria-current={ativo ? 'page' : undefined}
+                      onClick={() => abrirAba(item.abas[0].aba)}
+                      className={`relative flex w-full items-center gap-2.5 rounded-ctrl px-3 py-1.5 text-sm transition-colors ${
+                        ativo
+                          ? 'bg-ink-850 font-medium text-text-hi'
+                          : 'text-text-mut hover:bg-ink-850 hover:text-text-hi'
+                      }`}
                     >
-                      {alertasAbertos}
-                    </span>
-                  )}
-                </button>
-              </li>
-            );
-          })}
-        </ul>
+                      {ativo && (
+                        <span
+                          aria-hidden="true"
+                          className="absolute left-0 top-1/2 h-5 w-0.5 -translate-y-1/2 rounded-full bg-accent"
+                        />
+                      )}
+                      <Icon
+                        size={16}
+                        strokeWidth={1.75}
+                        className={ativo ? 'text-accent' : 'text-text-faint'}
+                      />
+                      <span className="truncate">{item.rotulo}</span>
+                      {item.id === 'alertas' && alertasAbertos > 0 && (
+                        <span
+                          title={tituloDoContador}
+                          className="ml-auto rounded-full bg-crit/15 px-1.5 py-0.5 text-xs font-medium text-crit"
+                        >
+                          {alertasAbertos}
+                        </span>
+                      )}
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          </div>
+        ))}
       </nav>
 
       <div className="border-t border-line p-4">

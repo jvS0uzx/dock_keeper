@@ -113,7 +113,7 @@ describe('conta com nome e e-mail', () => {
     const { unmount } = render(
       <SessionContext.Provider value={sessao({ nome: 'João Vitor Souza' })}>
         <SiteScopeContext.Provider value={escopo}>
-          <Sidebar activeTab="dashboard" setActiveTab={vi.fn()} panel="dev" setPanel={vi.fn()} />
+          <Sidebar abaAtiva="dashboard" abrirAba={vi.fn()} />
         </SiteScopeContext.Provider>
       </SessionContext.Provider>,
     );
@@ -123,7 +123,7 @@ describe('conta com nome e e-mail', () => {
     render(
       <SessionContext.Provider value={sessao()}>
         <SiteScopeContext.Provider value={escopo}>
-          <Sidebar activeTab="dashboard" setActiveTab={vi.fn()} panel="dev" setPanel={vi.fn()} />
+          <Sidebar abaAtiva="dashboard" abrirAba={vi.fn()} />
         </SiteScopeContext.Provider>
       </SessionContext.Provider>,
     );

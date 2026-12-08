@@ -19,7 +19,7 @@ const leitor: SessionState = {
 const Contexto = ({ children }: { children: React.ReactNode }) => (
   <SessionContext.Provider value={leitor}>
     <DialogContext.Provider value={{ confirm: vi.fn(), prompt: vi.fn(), notify: vi.fn() }}>
-      <NavigationContext.Provider value={{ openSite: vi.fn(), openMachine: vi.fn(), goBack: vi.fn() }}>
+      <NavigationContext.Provider value={{ openSite: vi.fn(), openMachine: vi.fn(), goBack: vi.fn(), abrir: vi.fn() }}>
         {children}
       </NavigationContext.Provider>
     </DialogContext.Provider>

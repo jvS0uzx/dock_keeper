@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { Search, Play, Square, RefreshCw, Terminal, X, Cpu, MemoryStick, ChevronDown, ChevronRight, Folder } from 'lucide-react';
-import { api, apiErrorMessage, type ContainerLiveStat } from '../lib/api';
+import { api, apiErrorMessage, type AlertItem, type ContainerLiveStat, type ServerLiveStat } from '../lib/api';
 import { useStreamComReconexao } from './ui/stream-reconnect';
 import { formatBytes } from '../lib/format';
 import {
@@ -17,6 +17,10 @@ import { useLoadStatus } from './ui/load-status';
 import { useDialog } from './ui/dialog-context';
 import { useRole } from './ui/session-context';
 import { POLL } from '../lib/polling';
+import { filtroDaURL, tirarFiltroDaURL } from '../lib/rotas';
+import { FILTRO_PARADOS_COM_ALERTA, containersParadosComAlerta } from '../lib/visaoGeral';
+import { useSiteScope } from './ui/site-scope-context';
+import FiltroDeChegada from './ui/FiltroDeChegada';
 
 const MAX_LOG_LINES = 100;
 
@@ -65,7 +69,13 @@ const estadoDoContainer = (c: ContainerLiveStat): EstadoExibido => {
 const ContainersView = () => {
   const dialog = useDialog();
   const { canOperate } = useRole();
+  const { numericSiteId } = useSiteScope();
   const [containers, setContainers] = useState<ContainerLiveStat[]>([]);
+  const [servidores, setServidores] = useState<ServerLiveStat[]>([]);
+  const [soParadosComAlerta, setSoParadosComAlerta] = useState(
+    () => filtroDaURL('filtro') === FILTRO_PARADOS_COM_ALERTA,
+  );
+  const [alertasAbertos, setAlertasAbertos] = useState<AlertItem[] | null>(null);
   const live = useLoadStatus();
   const { ok: liveOk, fail: liveFail } = live;
   const [search, setSearch] = useState('');
@@ -87,10 +97,18 @@ const ContainersView = () => {
 
   useEffect(() => {
     const controller = new AbortController();
+    const consultaDeAlertas = numericSiteId === null
+      ? { status: 'open' as const }
+      : { status: 'open' as const, site_id: numericSiteId };
     const fetchMetrics = () => {
-      api.liveMetrics(controller.signal)
-        .then(data => {
+      Promise.all([
+        api.liveMetrics(controller.signal, numericSiteId),
+        soParadosComAlerta ? api.alerts(consultaDeAlertas, controller.signal) : Promise.resolve(null),
+      ])
+        .then(([data, alertas]) => {
           setContainers(data.containers);
+          setServidores(data.servers);
+          if (alertas !== null) setAlertasAbertos(alertas);
           liveOk();
         })
         .catch(err => {
@@ -103,7 +121,7 @@ const ContainersView = () => {
       clearInterval(interval);
       controller.abort();
     };
-  }, [liveOk, liveFail]);
+  }, [numericSiteId, soParadosComAlerta, liveOk, liveFail]);
 
   const logStream = useStreamComReconexao({
     path: '/api/containers/logs/stream',
@@ -155,10 +173,28 @@ const ContainersView = () => {
     }
   };
 
-  const groupedContainers = useMemo(
-    () => groupContainers(containers, { ...prefs, search }),
-    [containers, prefs, search],
+  const paradosComAlerta = useMemo(
+    () => (alertasAbertos === null ? [] : containersParadosComAlerta(containers, alertasAbertos)),
+    [containers, alertasAbertos],
   );
+
+  const groupedContainers = useMemo(
+    () =>
+      soParadosComAlerta
+        ? groupContainers(paradosComAlerta, { ...prefs, hideStopped: false, search })
+        : groupContainers(containers, { ...prefs, search }),
+    [soParadosComAlerta, paradosComAlerta, containers, prefs, search],
+  );
+
+  const nomeDoServidor = useMemo(() => {
+    const nomes = new Map(servidores.map((s) => [s.id, s.name]));
+    return (id: string) => nomes.get(id) || id;
+  }, [servidores]);
+
+  const mostrarTodos = () => {
+    setSoParadosComAlerta(false);
+    tirarFiltroDaURL();
+  };
 
   const liveSelected = selectedContainer ? containers.find(c => c.docker_id === selectedContainer.docker_id) || selectedContainer : null;
 
@@ -184,7 +220,9 @@ const ContainersView = () => {
       <div className="panel p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
           <div className="flex items-center gap-3">
-            <h2 className="eyebrow">Projetos e containers · {containers.length}</h2>
+            <h2 className="eyebrow">
+              Projetos e containers · {soParadosComAlerta ? paradosComAlerta.length : containers.length}
+            </h2>
             <span className="badge badge-ok">
               <span className="w-1.5 h-1.5 rounded-full bg-ok animate-pulse"></span>
               ao vivo
@@ -214,12 +252,21 @@ const ContainersView = () => {
 
         <LoadNotice error={live.error} lastOk={live.lastOk} className="mb-3" />
 
+        {soParadosComAlerta && (
+          <FiltroDeChegada
+            rotulo="Parados com alerta aberto"
+            contagem={paradosComAlerta.length}
+            aoLimpar={mostrarTodos}
+          />
+        )}
+
         <div className="overflow-x-auto custom-scrollbar">
           <table className="table-base min-w-[800px]">
             <thead>
               <tr>
                 <th className="w-8"></th>
                 <th>Nome</th>
+                <th>Servidor</th>
                 <th>Estado / uptime</th>
                 <th className="text-right">CPU</th>
                 <th className="text-right">Memória (RAM)</th>
@@ -230,7 +277,7 @@ const ContainersView = () => {
               {groupedContainers.length === 0 ? (
                 live.error && !live.lastOk ? null : (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-text-mut">Nenhum container encontrado.</td>
+                  <td colSpan={7} className="py-8 text-center text-text-mut">Nenhum container encontrado.</td>
                 </tr>
                 )
               ) : (
@@ -246,7 +293,7 @@ const ContainersView = () => {
                         <td className="text-text-faint">
                           {isExpanded ? <ChevronDown size={16} strokeWidth={1.75} /> : <ChevronRight size={16} strokeWidth={1.75} />}
                         </td>
-                        <td colSpan={5}>
+                        <td colSpan={6}>
                           <div className="flex flex-wrap items-center gap-2.5" data-testid={`projeto-${project}`}>
                             <Folder size={14} strokeWidth={1.75} className="text-text-faint" />
                             <span className="font-semibold text-text-hi">{project}</span>
@@ -275,6 +322,9 @@ const ContainersView = () => {
                                 <div className="w-5 h-px bg-line" />
                                 <span className="mono-data text-text-hi" data-testid="container-nome">{c.name}</span>
                               </div>
+                            </td>
+                            <td className="text-text-mut whitespace-nowrap" data-testid="container-servidor">
+                              {nomeDoServidor(c.server_id)}
                             </td>
                             <td>
                               <div className="flex flex-col gap-1 items-start">

@@ -92,8 +92,10 @@ Se alguém precisa de verdade dessas rotas, a saída é dar-lhe concessão globa
 produto **não tem** um conceito de "admin de filial" com poderes intermediários,
 e criá-lo seria trabalho de produto, não de configuração.
 
-O frontend usa a mesma régua (`hasGlobalAdmin` em `src/lib/panels.ts`): as abas
-de servidores, usuários e auditoria só aparecem para quem tem `admin` global.
+O frontend usa a mesma régua (`hasGlobalAdmin` em `src/lib/session.ts`): os itens
+Servidores, Usuários, Dispositivos e Auditoria do menu (`ABAS_DE_ADMIN` em
+`src/lib/menu.ts`) só aparecem para quem tem `admin` global, e seção sem item
+não aparece.
 Antes elas apareciam para admin de filial, que recebia `403` ao clicar.
 
 ## Sessões

@@ -1,13 +1,21 @@
 import { describe, expect, it } from 'vitest';
-import { unidadeEfetiva } from './panels';
+import { unidadeDaTela } from './menu';
 
-describe('filtro de unidade só vale onde o seletor aparece', () => {
-  it('no painel Suporte TI, a unidade escolhida filtra', () => {
-    expect(unidadeEfetiva('suporte', '3')).toBe(3);
-    expect(unidadeEfetiva('suporte', 'all')).toBeNull();
+const COM = ['visao', 'alertas', 'dashboard', 'containers', 'bancos', 'ssl', 'logs', 'stations', 'network', 'floorplan', 'devices'];
+const SEM = ['alerts', 'sites', 'servers', 'nginx', 'dashboards', 'history', 'security', 'users', 'audit'];
+
+describe('CA04 TI-07 filtro de unidade só vale onde o seletor aparece', () => {
+  it.each(COM)('%s filtra pela unidade escolhida', (aba) => {
+    expect(unidadeDaTela(aba, '3')).toBe(3);
+    expect(unidadeDaTela(aba, 'all')).toBeNull();
   });
 
-  it('no painel Infra / Dev não há seletor, então unidade esquecida não filtra às escondidas', () => {
-    expect(unidadeEfetiva('dev', '3')).toBeNull();
+  it.each(SEM)('%s não filtra às escondidas', (aba) => {
+    expect(unidadeDaTela(aba, '3')).toBeNull();
+    expect(unidadeDaTela(aba, 'all')).toBeNull();
+  });
+
+  it('sem aba (detalhe) não filtra', () => {
+    expect(unidadeDaTela(null, '3')).toBeNull();
   });
 });

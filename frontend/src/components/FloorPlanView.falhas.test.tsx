@@ -29,7 +29,7 @@ describe('FloorPlanView — marcadores', () => {
       <SessionContext.Provider value={sessao}>
         <SiteScopeContext.Provider value={escopo}>
           <DialogContext.Provider value={dialogo}>
-            <NavigationContext.Provider value={{ openSite: vi.fn(), openMachine: vi.fn(), goBack: vi.fn() }}>
+            <NavigationContext.Provider value={{ openSite: vi.fn(), openMachine: vi.fn(), goBack: vi.fn(), abrir: vi.fn() }}>
               <FloorPlanView />
             </NavigationContext.Provider>
           </DialogContext.Provider>

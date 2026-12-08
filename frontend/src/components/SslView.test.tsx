@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 
 import SslView from './SslView';
+import { SiteScopeContext, type SiteScopeState } from './ui/site-scope-context';
 import { SessionContext, type SessionState } from './ui/session-context';
 import { DialogContext, type DialogApi } from './ui/dialog-context';
 import type { Role } from '../lib/session';
@@ -19,6 +20,15 @@ const dialogoFalso: DialogApi = {
   notify: vi.fn(),
 };
 
+const escopo: SiteScopeState = {
+  siteId: 'all',
+  numericSiteId: null,
+  setSiteId: vi.fn(),
+  sites: [],
+  siteName: () => '',
+  reloadSites: vi.fn(),
+};
+
 const renderComPapel = (role: Role) => {
   const sessao: SessionState = {
     username: 'pessoa-de-teste',
@@ -31,7 +41,9 @@ const renderComPapel = (role: Role) => {
   return render(
     <SessionContext.Provider value={sessao}>
       <DialogContext.Provider value={dialogoFalso}>
-        <SslView />
+        <SiteScopeContext.Provider value={escopo}>
+          <SslView />
+        </SiteScopeContext.Provider>
       </DialogContext.Provider>
     </SessionContext.Provider>,
   );

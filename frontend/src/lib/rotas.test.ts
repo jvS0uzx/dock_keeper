@@ -1,32 +1,58 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
 
 import {
   CAMINHOS,
   CAMINHO_LOGIN,
   abaDoCaminho,
+  caminhoComFiltro,
   caminhoDaAba,
   caminhoDoDetalhe,
   detalheDoCaminho,
+  filtroDaURL,
   normalizarCaminho,
-  painelDaAba,
+  tirarFiltroDaURL,
+  useRota,
 } from './rotas';
-import { PANELS } from './panels';
+
+const ANTIGOS: [string, string][] = [
+  ['dashboard', '/dashboard'],
+  ['history', '/historico'],
+  ['dashboards', '/paineis'],
+  ['containers', '/containers'],
+  ['bancos', '/bancos'],
+  ['nginx', '/nginx'],
+  ['ssl', '/ssl'],
+  ['security', '/seguranca'],
+  ['logs', '/logs'],
+  ['alertas', '/alertas'],
+  ['alerts', '/regras'],
+  ['servers', '/servidores'],
+  ['users', '/usuarios'],
+  ['audit', '/auditoria'],
+  ['stations', '/estacoes'],
+  ['network', '/inventario'],
+  ['floorplan', '/planta'],
+  ['sites', '/unidades'],
+  ['devices', '/dispositivos'],
+];
 
 describe('mapa de caminhos', () => {
-  it('cobre toda aba dos dois painéis, sem caminho repetido', () => {
-    const abas = new Set([...PANELS.dev.tabs, ...PANELS.suporte.tabs]);
-    for (const aba of abas) {
-      expect(CAMINHOS[aba], `aba ${aba} sem caminho`).toBeTruthy();
-    }
+  it.each(ANTIGOS)('CA03 TI-04 %s continua em %s', (aba, caminho) => {
+    expect(abaDoCaminho(caminho)).toBe(aba);
+    expect(caminhoDaAba(aba)).toBe(caminho);
+  });
+
+  it('CA06 a Visão geral tem caminho próprio, sem repetir nenhum', () => {
+    expect(CAMINHOS.visao).toBe('/visao-geral');
+    expect(abaDoCaminho('/visao-geral')).toBe('visao');
     const caminhos = Object.values(CAMINHOS);
+    expect(caminhos).toHaveLength(20);
     expect(new Set(caminhos).size).toBe(caminhos.length);
   });
 
-  it('vai da aba para o caminho e volta', () => {
-    expect(caminhoDaAba('servers')).toBe('/servidores');
-    expect(abaDoCaminho('/servidores')).toBe('servers');
-    expect(abaDoCaminho('/regras')).toBe('alerts');
-    expect(abaDoCaminho('/alertas')).toBe('alertas');
+  it('CA03 aba desconhecida leva à Visão geral', () => {
+    expect(caminhoDaAba('nao-existe')).toBe('/visao-geral');
   });
 
   it('ignora barra final e caminho desconhecido', () => {
@@ -55,14 +81,40 @@ describe('detalhe na URL', () => {
   });
 });
 
-describe('painel vem do caminho', () => {
-  it('mantém o painel atual quando a aba pertence aos dois', () => {
-    expect(painelDaAba('alertas', 'suporte')).toBe('suporte');
-    expect(painelDaAba('alertas', 'dev')).toBe('dev');
+describe('CA07 TI-06 filtro de chegada na URL', () => {
+  beforeEach(() => window.history.replaceState({}, '', '/visao-geral'));
+
+  it('monta o caminho com o filtro', () => {
+    expect(caminhoComFiltro('alertas', { severidade: 'critical' })).toBe('/alertas?severidade=critical');
   });
 
-  it('troca de painel quando a aba só existe no outro', () => {
-    expect(painelDaAba('stations', 'dev')).toBe('suporte');
-    expect(painelDaAba('nginx', 'suporte')).toBe('dev');
+  it('navegar grava a busca, o estado fica só com o caminho, e voltar e avançar funcionam', async () => {
+    const { result } = renderHook(() => useRota());
+
+    act(() => result.current.navegar('/alertas?severidade=high'));
+    expect(window.location.pathname).toBe('/alertas');
+    expect(window.location.search).toBe('?severidade=high');
+    expect(result.current.caminho).toBe('/alertas');
+    expect(filtroDaURL('severidade')).toBe('high');
+    expect(filtroDaURL('filtro')).toBeNull();
+
+    act(() => window.history.back());
+    await waitFor(() => expect(result.current.caminho).toBe('/visao-geral'));
+    act(() => window.history.forward());
+    await waitFor(() => expect(result.current.caminho).toBe('/alertas'));
+    expect(window.location.search).toBe('?severidade=high');
+  });
+
+  it('mesmo caminho com a mesma busca não empilha, e tirar o filtro substitui', () => {
+    const { result } = renderHook(() => useRota());
+    act(() => result.current.navegar('/containers?filtro=parados-com-alerta'));
+    const empilhar = vi.spyOn(window.history, 'pushState');
+
+    act(() => result.current.navegar('/containers?filtro=parados-com-alerta'));
+    tirarFiltroDaURL();
+
+    expect(empilhar).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/containers');
+    expect(window.location.search).toBe('');
   });
 });

@@ -1,22 +1,33 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
+import { semEspera } from '../test/usuario';
 
 import Sidebar from './Sidebar';
 import { SessionContext, type SessionState } from './ui/session-context';
 import { SiteScopeContext, type SiteScopeState } from './ui/site-scope-context';
 import type { Role, SiteAccess } from '../lib/session';
-import type { PanelId } from '../lib/panels';
+
+const api = vi.hoisted(() => ({ alertsSummary: vi.fn() }));
+
+vi.mock('../lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/api')>()),
+  api,
+}));
 
 const escopoVazio: SiteScopeState = {
   siteId: 'all',
   numericSiteId: null,
   setSiteId: vi.fn(),
-  sites: [],
-  siteName: () => '',
+  sites: [{ id: 3, name: 'Filial Norte', code: 'norte' }] as SiteScopeState['sites'],
+  siteName: (id) => (id === 3 ? 'Filial Norte' : ''),
   reloadSites: vi.fn(),
 };
 
-const renderComSessao = (role: Role, accesses: SiteAccess[], panel: PanelId = 'dev', sitesError: string | null = null) => {
+const renderComSessao = (
+  role: Role,
+  accesses: SiteAccess[],
+  { abaAtiva = 'dashboard', escopo = {} as Partial<SiteScopeState>, abrirAba = vi.fn() } = {},
+) => {
   const sessao: SessionState = {
     username: 'pessoa-de-teste',
     role,
@@ -27,49 +38,67 @@ const renderComSessao = (role: Role, accesses: SiteAccess[], panel: PanelId = 'd
 
   return render(
     <SessionContext.Provider value={sessao}>
-      <SiteScopeContext.Provider value={{ ...escopoVazio, sitesError }}>
-        <Sidebar activeTab="dashboard" setActiveTab={vi.fn()} panel={panel} setPanel={vi.fn()} />
+      <SiteScopeContext.Provider value={{ ...escopoVazio, ...escopo }}>
+        <Sidebar abaAtiva={abaAtiva} abrirAba={abrirAba} />
       </SiteScopeContext.Provider>
     </SessionContext.Provider>,
   );
 };
 
-const ABAS_DE_ADMIN = ['Servidores', 'Usuários', 'Log de Auditoria'];
+const itens = () => [...document.querySelectorAll('[data-item]')].map((el) => el.getAttribute('data-item'));
+const secoes = () => [...document.querySelectorAll('[data-secao]')].map((el) => el.getAttribute('data-secao'));
+const item = (id: string) => document.querySelector(`[data-item="${id}"]`) as HTMLElement;
 
-describe('Sidebar — gate de papel', () => {
-  it('admin de uma unidade não vê as abas de administração', () => {
-    renderComSessao('admin', [{ site_id: 7, role: 'admin' }]);
+const DE_ADMIN = ['servidores', 'usuarios', 'dispositivos', 'auditoria'];
 
-    for (const aba of ABAS_DE_ADMIN) {
-      expect(screen.queryByText(aba)).toBeNull();
-    }
-  });
+beforeEach(() => {
+  api.alertsSummary.mockReset().mockResolvedValue({ open: 0, acked: 0, falhou: 0 });
+});
 
-  it('admin global vê as três abas de administração', () => {
+describe('CA01 TI-02 menu em seções', () => {
+  it('admin global vê 4 seções com título e 17 itens, sem alternância de painel', () => {
     renderComSessao('admin', [{ site_id: null, role: 'admin' }]);
 
-    for (const aba of ABAS_DE_ADMIN) {
-      expect(screen.getByText(aba)).toBeTruthy();
+    expect(secoes()).toEqual(['operacao', 'infraestrutura', 'investigacao', 'administracao']);
+    expect(itens()).toHaveLength(17);
+    for (const titulo of ['Operação', 'Infraestrutura', 'Investigação', 'Administração']) {
+      expect(screen.getByText(titulo)).toBeTruthy();
     }
+    expect(item('monitor').textContent).toBe('Monitor');
+    expect(item('auditoria').textContent).toBe('Auditoria');
+    expect(screen.queryByText('Infra / Dev')).toBeNull();
+    expect(screen.queryByText('Suporte TI')).toBeNull();
   });
 
-  it('visualizador não vê as abas de administração', () => {
-    renderComSessao('viewer', [{ site_id: null, role: 'viewer' }]);
+  it('CA03 marca o item que contém a aba ativa', () => {
+    renderComSessao('viewer', [{ site_id: null, role: 'viewer' }], { abaAtiva: 'history' });
 
-    for (const aba of ABAS_DE_ADMIN) {
-      expect(screen.queryByText(aba)).toBeNull();
-    }
+    expect(item('graficos').getAttribute('aria-current')).toBe('page');
+    expect(document.querySelectorAll('[aria-current="page"]')).toHaveLength(1);
   });
 
-  it('Suporte TI opera mas não administra', () => {
-    renderComSessao('operator', [{ site_id: null, role: 'operator' }]);
+  it('o item abre a primeira aba dele', async () => {
+    const abrirAba = vi.fn();
+    renderComSessao('viewer', [{ site_id: null, role: 'viewer' }], { abrirAba });
 
-    expect(screen.getByText('Containers')).toBeTruthy();
-    expect(screen.getByText('SSL & Domínios')).toBeTruthy();
+    await semEspera().click(item('logs-seguranca'));
 
-    for (const aba of ABAS_DE_ADMIN) {
-      expect(screen.queryByText(aba)).toBeNull();
-    }
+    expect(abrirAba).toHaveBeenCalledWith('logs');
+  });
+});
+
+describe('CA02 TI-03 gate de papel', () => {
+  it.each([
+    ['admin de uma unidade', 'admin' as Role, [{ site_id: 7, role: 'admin' as Role }]],
+    ['visualizador global', 'viewer' as Role, [{ site_id: null, role: 'viewer' as Role }]],
+    ['operador global', 'operator' as Role, [{ site_id: null, role: 'operator' as Role }]],
+    ['operador global com admin de unidade', 'viewer' as Role, [{ site_id: null, role: 'operator' as Role }, { site_id: 3, role: 'admin' as Role }]],
+  ])('%s não vê os itens de administração', (_, role, accesses) => {
+    renderComSessao(role, accesses);
+
+    for (const id of DE_ADMIN) expect(item(id)).toBeNull();
+    expect(itens()).toHaveLength(13);
+    expect(secoes()).toHaveLength(4);
   });
 
   it('mostra o rótulo do papel em português ao lado do usuário', () => {
@@ -79,46 +108,33 @@ describe('Sidebar — gate de papel', () => {
     expect(rodape?.textContent).toContain('Suporte TI');
     expect(rodape?.textContent).not.toContain('operator');
   });
+});
 
-  it('operador global não abre as abas de administração', () => {
-    renderComSessao('viewer', [
-      { site_id: null, role: 'operator' },
-      { site_id: 3, role: 'admin' },
-    ]);
+describe('CA04 seletor de unidade e contador', () => {
+  const viewer: SiteAccess[] = [{ site_id: null, role: 'viewer' }];
 
-    for (const aba of ABAS_DE_ADMIN) {
-      expect(screen.queryByText(aba)).toBeNull();
-    }
+  it.each(['visao', 'alertas', 'dashboard', 'containers', 'ssl'])('aparece em %s', (abaAtiva) => {
+    renderComSessao('viewer', viewer, { abaAtiva });
+    expect(document.getElementById('sidebar-site')).toBeTruthy();
   });
 
-  it('visualizador não vê a aba Dispositivos', () => {
-    renderComSessao('viewer', [{ site_id: null, role: 'viewer' }], 'suporte');
-
-    expect(screen.getByText('Estações')).toBeTruthy();
-    expect(screen.queryByText('Dispositivos')).toBeNull();
-  });
-
-  it('admin de uma unidade não vê a aba Dispositivos', () => {
-    renderComSessao('admin', [{ site_id: 7, role: 'admin' }], 'suporte');
-
-    expect(screen.queryByText('Dispositivos')).toBeNull();
-  });
-
-  it('admin global vê a aba Dispositivos no painel de suporte', () => {
-    renderComSessao('admin', [{ site_id: null, role: 'admin' }], 'suporte');
-
-    expect(screen.getByText('Dispositivos')).toBeTruthy();
-  });
-
-  it('a aba Painéis aparece no painel Infra / Dev para qualquer papel', () => {
-    renderComSessao('viewer', [{ site_id: null, role: 'viewer' }], 'dev');
-
-    expect(screen.getByText('Painéis')).toBeTruthy();
+  it.each(['history', 'sites', 'alerts', 'nginx'])('não aparece em %s', (abaAtiva) => {
+    renderComSessao('viewer', viewer, { abaAtiva });
+    expect(item('monitor')).toBeTruthy();
+    expect(document.getElementById('sidebar-site')).toBeNull();
   });
 
   it('falha ao listar unidades aparece sob o seletor', () => {
-    renderComSessao('viewer', [{ site_id: null, role: 'viewer' }], 'suporte', 'unidades indisponíveis');
+    renderComSessao('viewer', viewer, { abaAtiva: 'alertas', escopo: { sitesError: 'unidades indisponíveis' } });
 
     expect(screen.getByRole('alert').textContent).toBe('unidades indisponíveis');
+  });
+
+  it('o contador usa a unidade escolhida mesmo em tela sem filtro, e diz qual é', async () => {
+    api.alertsSummary.mockResolvedValue({ open: 2, acked: 0, falhou: 0 });
+    renderComSessao('viewer', viewer, { abaAtiva: 'history', escopo: { siteId: '3', numericSiteId: null } });
+
+    expect(await screen.findByTitle('2 alerta(s) em aberto em Filial Norte')).toBeTruthy();
+    expect(api.alertsSummary).toHaveBeenCalledWith(3);
   });
 });

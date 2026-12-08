@@ -332,7 +332,7 @@ conhecidos do servidor, e pode ser fixada à mão em `servers.behind_lb`. O `GET
 
 ### Legenda da malha
 
-A tela inicial e a tela do Nginx desenham a aresta entre balanceador e destino com a
+O Monitor e a tela do Nginx desenham a aresta entre balanceador e destino com a
 mesma convenção, tirada de `frontend/src/lib/upstream.ts`:
 
 | Traço | Estado | Quando |

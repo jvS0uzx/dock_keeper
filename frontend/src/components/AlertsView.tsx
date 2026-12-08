@@ -18,6 +18,8 @@ import LoadNotice from './ui/LoadNotice';
 import { useLoadStatus } from './ui/load-status';
 import Select from './ui/Select';
 import { POLL } from '../lib/polling';
+import { filtroDaURL, tirarFiltroDaURL } from '../lib/rotas';
+import { SEVERIDADE, SEVERIDADES, ehSeveridade, seloDaSeveridade } from '../lib/severidade';
 
 
 const ESTADOS: { value: AlertStatus | 'all'; label: string }[] = [
@@ -27,25 +29,15 @@ const ESTADOS: { value: AlertStatus | 'all'; label: string }[] = [
   { value: 'all', label: 'Todos' },
 ];
 
-type Severidade = 'critical' | 'high' | 'warning' | 'info';
-
-const SEVERIDADE: Record<Severidade, { rotulo: string; classe: string }> = {
-  critical: { rotulo: 'Crítica', classe: 'badge badge-crit' },
-  high: { rotulo: 'Alta', classe: 'badge badge-high' },
-  warning: { rotulo: 'Atenção', classe: 'badge badge-warn' },
-  info: { rotulo: 'Informativa', classe: 'badge' },
-};
-
-const SEVERIDADES = [
+const OPCOES_DE_SEVERIDADE = [
   { value: 'all', label: 'Todas' },
-  ...(Object.entries(SEVERIDADE) as [Severidade, { rotulo: string }][]).map(([value, { rotulo }]) => ({
-    value,
-    label: rotulo,
-  })),
+  ...SEVERIDADES.map((value) => ({ value, label: SEVERIDADE[value].rotulo })),
 ];
 
-const seloDaSeveridade = (valor: string) =>
-  SEVERIDADE[valor as Severidade] ?? { rotulo: valor, classe: 'badge' };
+const severidadeDaChegada = (): string => {
+  const valor = filtroDaURL('severidade');
+  return valor !== null && ehSeveridade(valor) ? valor : 'all';
+};
 
 const ESTADO_ROTULO: Record<AlertStatus, string> = {
   open: 'Aberto',
@@ -83,7 +75,7 @@ const AlertsView = () => {
   const { siteName, numericSiteId } = useSiteScope();
   const [alertas, setAlertas] = useState<AlertItem[]>([]);
   const [estado, setEstado] = useState<AlertStatus | 'all'>('open');
-  const [severidade, setSeveridade] = useState('all');
+  const [severidade, setSeveridade] = useState(severidadeDaChegada);
   const [carregadoPara, setCarregadoPara] = useState<string | null>(null);
   const filtroAtual = `${estado}|${numericSiteId}`;
   const carregando = carregadoPara !== filtroAtual;
@@ -176,8 +168,11 @@ const AlertsView = () => {
             <Select
               id="alerta-severidade"
               value={severidade}
-              onChange={setSeveridade}
-              options={SEVERIDADES}
+              onChange={(v) => {
+                setSeveridade(v);
+                tirarFiltroDaURL();
+              }}
+              options={OPCOES_DE_SEVERIDADE}
             />
           </div>
         </div>
