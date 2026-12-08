@@ -10,13 +10,13 @@ func TestContainerCriadoSoAlertaDepoisDeEstabilizar(t *testing.T) {
 	web := DockerPSPayload{DockerID: "aaa", Name: "web", State: "running"}
 
 	for range amostrasParaEstabilizar - 1 {
-		v.observe([]DockerPSPayload{temporario, web}, nil)
+		v.observe([]DockerPSPayload{temporario, web}, nil, true)
 	}
 	if got := avisos(); len(got) != 0 {
 		t.Fatalf("container recém-criado pelo compose alertou antes de %d amostras: %+v", amostrasParaEstabilizar, got)
 	}
 
-	v.observe([]DockerPSPayload{temporario, web}, nil)
+	v.observe([]DockerPSPayload{temporario, web}, nil, true)
 	got := avisos()
 	if len(got) != 1 || got[0].chave != "container_down:"+srvGatilho+":3f9a0c1b2d4e_web" {
 		t.Errorf("avisos = %+v, esperado um container_down na %dª amostra seguida em created", got, amostrasParaEstabilizar)
@@ -37,7 +37,7 @@ func TestContainerQueSaiDeCriadoZeraAContagem(t *testing.T) {
 		{criado, web}, {criado, web},
 	}
 	for _, ps := range sequencia {
-		v.observe(ps, nil)
+		v.observe(ps, nil, true)
 	}
 
 	if got := avisos(); len(got) != 0 {

@@ -3,6 +3,7 @@ import { render, screen } from '@testing-library/react';
 import { semEspera } from '../test/usuario';
 
 import DegradacaoAviso from './DegradacaoAviso';
+import { erroDaApi } from '../test/erroDaApi';
 
 const api = vi.hoisted(() => ({ readiness: vi.fn() }));
 
@@ -117,7 +118,7 @@ describe('faixa de degradação', () => {
   });
 
   it('avisa que não consegue ler a prontidão em vez de sumir', async () => {
-    api.readiness.mockRejectedValue(new Error(JSON.stringify({ error: 'painel fora do ar' })));
+    api.readiness.mockRejectedValue(erroDaApi('painel fora do ar'));
     render(<DegradacaoAviso irParaAlertas={vi.fn()} />);
 
     const faixa = await screen.findByRole('status');

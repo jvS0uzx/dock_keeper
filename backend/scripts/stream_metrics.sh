@@ -30,7 +30,7 @@ enderecos_json() {
 
 inspecao_json() {
   docker ps -aq 2>/dev/null | tr -d '\r' \
-    | xargs -r docker inspect --format '{"docker_id":{{json (printf "%.12s" .Id)}},"restart_count":{{json .RestartCount}},"oom_killed":{{json .State.OOMKilled}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}""{{end}}}' 2>/dev/null \
+    | xargs -r docker inspect --format '{"docker_id":{{json (printf "%.12s" .ID)}},"restart_count":{{json .RestartCount}},"oom_killed":{{json .State.OOMKilled}},"exit_code":{{json .State.ExitCode}},"restart_policy":{{json .HostConfig.RestartPolicy.Name}},"health":{{if .State.Health}}{{json .State.Health.Status}}{{else}}""{{end}}}' 2>/dev/null \
     | tr -d '\r' | paste -sd, -
 }
 
@@ -76,12 +76,18 @@ while true; do
   UPTIME=$(awk '{print $1}' /proc/uptime)
   DISK_ROOT=$(df -B1 / | awk 'NR==2 {print $3","$2}')
 
-  DOCKER_PS=$(docker ps -a --format '{"docker_id":{{json .ID}},"name":{{json .Names}},"project":{{json (.Label "com.docker.compose.project")}},"state":{{json .State}},"status":{{json .Status}}}' | tr -d '\r' | paste -sd, -)
+  if DOCKER_PS=$(docker ps -a --format '{"docker_id":{{json .ID}},"name":{{json .Names}},"project":{{json (.Label "com.docker.compose.project")}},"state":{{json .State}},"status":{{json .Status}}}'); then
+    DOCKER_OK=true
+    DOCKER_PS=$(printf '%s\n' "$DOCKER_PS" | tr -d '\r' | paste -sd, -)
+  else
+    DOCKER_OK=false
+    DOCKER_PS=""
+  fi
   DOCKER_STATS=$(docker stats --no-stream --format '{"docker_id":{{json .ID}},"cpu_percent":{{json .CPUPerc}},"mem_usage":{{json .MemUsage}}}' | tr -d '\r' | paste -sd, -)
   DOCKER_INSPECT=$(inspecao_json)
 
   ADDR_JSON=",\"addresses\":[$(enderecos_json)]"
 
-  echo "{\"uptime\":$UPTIME,\"host_cpu\":$HOST_CPU,\"mem_used\":$MEM_USED,\"mem_total\":$MEM_TOTAL,\"load1\":$LOAD1,\"disk_root\":\"$DISK_ROOT\"$TEMP_JSON$NET_JSON$ADDR_JSON,\"ps\":[$DOCKER_PS],\"stats\":[$DOCKER_STATS],\"inspect\":[$DOCKER_INSPECT]}"
+  echo "{\"uptime\":$UPTIME,\"host_cpu\":$HOST_CPU,\"mem_used\":$MEM_USED,\"mem_total\":$MEM_TOTAL,\"load1\":$LOAD1,\"disk_root\":\"$DISK_ROOT\"$TEMP_JSON$NET_JSON$ADDR_JSON,\"docker_ok\":$DOCKER_OK,\"ps\":[$DOCKER_PS],\"stats\":[$DOCKER_STATS],\"inspect\":[$DOCKER_INSPECT]}"
   sleep "${DOCKKEEPER_INTERVAL:-2}"
 done

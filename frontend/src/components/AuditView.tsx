@@ -3,7 +3,7 @@ import {
   ChevronLeft, ChevronRight, CircleCheck, CircleSlash, Loader2, Search,
   TriangleAlert,
 } from 'lucide-react';
-import { api, type AuditEntry, type AuditQuery } from '../lib/api';
+import { api, apiErrorMessage, type AuditEntry, type AuditQuery } from '../lib/api';
 import { formatDateTime } from '../lib/format';
 import { useSiteScope } from './ui/site-scope-context';
 import Select, { type SelectOption } from './ui/Select';
@@ -113,7 +113,7 @@ const AuditView = () => {
         setResposta({
           query,
           offset: nextOffset,
-          erro: err instanceof Error ? err.message : 'falha ao consultar a auditoria',
+          erro: apiErrorMessage(err, 'falha ao consultar a auditoria'),
         });
       });
   }, []);

@@ -6,6 +6,7 @@ import ContainersView from './ContainersView';
 import type { ContainerLiveStat } from '../lib/api';
 import { SessionContext, type SessionState } from './ui/session-context';
 import { DialogContext, type DialogApi } from './ui/dialog-context';
+import { erroDaApi } from '../test/erroDaApi';
 
 const DADOS = {
   servers: [],
@@ -25,7 +26,7 @@ vi.mock('../lib/api', async (importOriginal) => ({
   openStream: vi.fn(),
 }));
 
-const falhaDoPainel = () => new Error(JSON.stringify({ error: 'painel fora do ar' }));
+const falhaDoPainel = () => erroDaApi('painel fora do ar');
 
 beforeEach(() => {
   liveMetrics.mockReset();

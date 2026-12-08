@@ -88,21 +88,8 @@ func sitesHandler(w http.ResponseWriter, r *http.Request) {
 		var doomed database.Site
 		found := database.DB.Where("id = ?", id).First(&doomed).Error == nil
 
-		presos, err := dispositivosVivos(id)
-		if err != nil {
-			log.Printf("[API] erro ao conferir dispositivos da unidade %s: %v", id, err)
-			writeError(w, http.StatusInternalServerError, "falha ao remover a unidade")
-			return
-		}
-		if presos != "" {
-			writeError(w, http.StatusConflict,
-				"a unidade ainda tem "+presos+"; revogue antes de remover, senão o dispositivo continuaria enviando dados para uma unidade que não existe mais")
-			return
-		}
-
 		if err := removerUnidadeEReferencias(id); err != nil {
-			log.Printf("[API] erro ao remover unidade %s: %v", id, err)
-			writeError(w, http.StatusInternalServerError, "falha ao remover a unidade")
+			responderErroDeEscrita(w, err, "erro ao remover unidade "+id, "falha ao remover a unidade")
 			return
 		}
 		if found {
@@ -112,14 +99,14 @@ func sitesHandler(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-func dispositivosVivos(id string) (string, error) {
+func dispositivosVivos(tx *gorm.DB, id string, agora time.Time) (string, error) {
 	var credenciais, convites int64
-	if err := database.DB.Model(&database.DeviceCredential{}).
+	if err := tx.Model(&database.DeviceCredential{}).
 		Where("site_id = ? AND revoked_at IS NULL", id).Count(&credenciais).Error; err != nil {
 		return "", err
 	}
-	if err := database.DB.Model(&database.EnrollmentToken{}).
-		Where("site_id = ? AND used_at IS NULL AND expires_at > ?", id, time.Now().UTC()).
+	if err := tx.Model(&database.EnrollmentToken{}).
+		Where("site_id = ? AND used_at IS NULL AND expires_at > ?", id, agora).
 		Count(&convites).Error; err != nil {
 		return "", err
 	}
@@ -136,6 +123,18 @@ func dispositivosVivos(id string) (string, error) {
 
 func removerUnidadeEReferencias(id string) error {
 	return database.DB.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Exec("SELECT id FROM sites WHERE id = ? FOR UPDATE", id).Error; err != nil {
+			return falhou("falha ao remover a unidade", err)
+		}
+		agora := time.Now().UTC()
+		presos, err := dispositivosVivos(tx, id, agora)
+		if err != nil {
+			return falhou("falha ao remover a unidade", err)
+		}
+		if presos != "" {
+			return recusar("a unidade ainda tem " + presos + "; revogue antes de remover, senão o dispositivo continuaria enviando dados para uma unidade que não existe mais")
+		}
+
 		if err := tx.Model(&database.Server{}).Where("site_id = ?", id).Update("site_id", nil).Error; err != nil {
 			return err
 		}
@@ -151,10 +150,10 @@ func removerUnidadeEReferencias(id string) error {
 		if err := tx.Where("site_id = ?", id).Delete(&database.UserSiteAccess{}).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("site_id = ?", id).Delete(&database.DeviceCredential{}).Error; err != nil {
+		if err := tx.Where("site_id = ? AND revoked_at IS NOT NULL", id).Delete(&database.DeviceCredential{}).Error; err != nil {
 			return err
 		}
-		if err := tx.Where("site_id = ?", id).Delete(&database.EnrollmentToken{}).Error; err != nil {
+		if err := tx.Where("site_id = ? AND (used_at IS NOT NULL OR expires_at <= ?)", id, agora).Delete(&database.EnrollmentToken{}).Error; err != nil {
 			return err
 		}
 		return tx.Where("id = ?", id).Delete(&database.Site{}).Error

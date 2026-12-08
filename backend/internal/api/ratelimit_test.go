@@ -14,7 +14,7 @@ func relogioFalso(inicio time.Time) (func() time.Time, func(time.Duration)) {
 }
 
 func TestLimiteDeLoginBloqueiaPorIP(t *testing.T) {
-	l := newLoginLimiter(15*time.Minute, 3, 100)
+	l := newLoginLimiter(15*time.Minute, 3, 100, defaultLoginMaxKeys)
 
 	for i := 0; i < 3; i++ {
 		if !l.allowed("192.0.2.10", "nome"+string(rune('a'+i))) {
@@ -32,7 +32,7 @@ func TestLimiteDeLoginBloqueiaPorIP(t *testing.T) {
 }
 
 func TestLimiteDeLoginBloqueiaPorUsuario(t *testing.T) {
-	l := newLoginLimiter(15*time.Minute, 100, 3)
+	l := newLoginLimiter(15*time.Minute, 100, 3, defaultLoginMaxKeys)
 
 	for i := 0; i < 3; i++ {
 		ip := "198.51.100." + string(rune('1'+i))
@@ -51,7 +51,7 @@ func TestLimiteDeLoginBloqueiaPorUsuario(t *testing.T) {
 }
 
 func TestLimiteDeLoginNormalizaONome(t *testing.T) {
-	l := newLoginLimiter(15*time.Minute, 100, 2)
+	l := newLoginLimiter(15*time.Minute, 100, 2, defaultLoginMaxKeys)
 
 	l.fail("203.0.113.5", "Admin")
 	l.fail("203.0.113.5", "  ADMIN  ")
@@ -62,7 +62,7 @@ func TestLimiteDeLoginNormalizaONome(t *testing.T) {
 }
 
 func TestLimiteDeLoginLiberaDepoisDaJanela(t *testing.T) {
-	l := newLoginLimiter(15*time.Minute, 2, 2)
+	l := newLoginLimiter(15*time.Minute, 2, 2, defaultLoginMaxKeys)
 	now, avancar := relogioFalso(time.Date(2026, 8, 22, 10, 0, 0, 0, time.UTC))
 	l.now = now
 
@@ -82,7 +82,7 @@ func TestLimiteDeLoginLiberaDepoisDaJanela(t *testing.T) {
 }
 
 func TestAcertoLiberaContaMasNaoOEndereco(t *testing.T) {
-	l := newLoginLimiter(15*time.Minute, 3, 2)
+	l := newLoginLimiter(15*time.Minute, 3, 2, defaultLoginMaxKeys)
 
 	l.fail("192.0.2.30", "alvo")
 	l.fail("192.0.2.30", "alvo")
@@ -100,7 +100,7 @@ func TestAcertoLiberaContaMasNaoOEndereco(t *testing.T) {
 
 func TestLoginResponde429AntesDeConferirASenha(t *testing.T) {
 	cfg := testConfig()
-	cfg.logins = newLoginLimiter(15*time.Minute, 2, 2)
+	cfg.logins = newLoginLimiter(15*time.Minute, 2, 2, defaultLoginMaxKeys)
 	cfg.logins.fail("192.0.2.40", "admin")
 	cfg.logins.fail("192.0.2.40", "admin")
 
@@ -120,7 +120,7 @@ func TestLoginResponde429AntesDeConferirASenha(t *testing.T) {
 }
 
 func TestLimiteDeLoginNaoRevelaSeOUsuarioExiste(t *testing.T) {
-	l := newLoginLimiter(15*time.Minute, 100, 2)
+	l := newLoginLimiter(15*time.Minute, 100, 2, defaultLoginMaxKeys)
 
 	for _, nome := range []string{"existe", "nao-existe"} {
 		l.fail("192.0.2.50", nome)

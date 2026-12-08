@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"log"
@@ -13,6 +14,8 @@ import (
 	"gorm.io/gorm"
 )
 
+var conferirLogin = auth.Login
+
 func (c Config) loginHandler(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Username string `json:"username"`
@@ -23,27 +26,29 @@ func (c Config) loginHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	auditTarget(r, "user", "", req.Username, nil)
+
 	ip := clientIP(r, c.TrustProxyHeaders)
 	conta := auth.ContaDoLogin(req.Username)
-	if !c.logins.allowed(ip, conta) {
+	if !c.logins.reservar(ip, conta) {
 		w.Header().Set("Retry-After", strconv.Itoa(int(c.logins.window.Seconds())))
 		writeError(w, http.StatusTooManyRequests, "tentativas demais; aguarde alguns minutos")
 		return
 	}
 
-	session, err := auth.Login(req.Username, req.Password)
+	session, err := conferirLogin(req.Username, req.Password)
 	switch {
 	case errors.Is(err, auth.ErrInvalidCredentials), errors.Is(err, auth.ErrUserInactive):
-		c.logins.fail(ip, conta)
 		writeError(w, http.StatusUnauthorized, "usuário ou senha inválidos")
 		return
 	case err != nil:
+		c.logins.devolver(ip, conta)
 		log.Printf("[Auth] erro no login de %q: %v", req.Username, err)
 		writeError(w, http.StatusInternalServerError, "falha no login")
 		return
 	}
 
-	c.logins.succeed(conta)
+	c.logins.sucesso(ip, conta)
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusOK, session)
 }
@@ -105,31 +110,84 @@ func validateAccesses(payload accessPayload) ([]database.UserSiteAccess, error) 
 	return rows, nil
 }
 
-func criarUsuarioComAcessos(user *database.User, rows []database.UserSiteAccess) error {
-	return database.DB.Transaction(func(tx *gorm.DB) error {
+var (
+	errEmailEmUso           = recusar("este e-mail já está em uso")
+	errIdentidadeCruzada    = recusar("o username não pode ser o e-mail de outro usuário, nem o e-mail o username de outro")
+	errUltimoAdmin          = recusar("este é o último administrador global ativo: não pode ser desativado, rebaixado nem restrito a uma unidade")
+	errUltimoAdminRemovido  = recusar("não é possível remover o último administrador")
+	errUsuarioNaoEncontrado = erroDeEscrita{status: http.StatusNotFound, publico: "usuário não encontrado"}
+)
+
+const motivoUsuarioJaExiste = "usuário ou e-mail já existe, ou os acessos são inválidos"
+
+func lerUsuarioNaTransacao(tx *gorm.DB, id uint) (database.User, error) {
+	var atual database.User
+	err := tx.First(&atual, id).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return atual, errUsuarioNaoEncontrado
+	}
+	return atual, err
+}
+
+func conferirIdentidade(tx *gorm.DB, username, email string, exceto uint) error {
+	emUso, err := emailEmUso(tx, email, exceto)
+	if err != nil {
+		return falhou("falha ao conferir se o e-mail já está em uso", err)
+	}
+	if emUso {
+		return errEmailEmUso
+	}
+	cruzada, err := identidadeCruzada(tx, username, email, exceto)
+	if err != nil {
+		return falhou("falha ao conferir se o username ou o e-mail já identifica outra conta", err)
+	}
+	if cruzada {
+		return errIdentidadeCruzada
+	}
+	return nil
+}
+
+func criarUsuarioComAcessos(ctx context.Context, user *database.User, rows []database.UserSiteAccess) error {
+	return database.TransacaoComTrava(ctx, database.TravaDeUsuarios, func(tx *gorm.DB) error {
+		if err := conferirIdentidade(tx, user.Username, user.Email, 0); err != nil {
+			return err
+		}
 		if err := tx.Create(user).Error; err != nil {
-			return err
+			return erroDeEscrita{status: http.StatusConflict, publico: motivoUsuarioJaExiste, causa: err}
 		}
-		return replaceAccessesTx(tx, user.ID, rows)
+		if err := replaceAccessesTx(tx, user.ID, rows); err != nil {
+			return erroDeEscrita{status: http.StatusConflict, publico: motivoUsuarioJaExiste, causa: err}
+		}
+		return nil
 	})
 }
 
-func removerUsuario(user database.User) error {
-	return database.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Where("user_id = ?", user.ID).Delete(&database.UserSiteAccess{}).Error; err != nil {
+func removerUsuario(ctx context.Context, user database.User) error {
+	return database.TransacaoComTrava(ctx, database.TravaDeUsuarios, func(tx *gorm.DB) error {
+		atual, err := lerUsuarioNaTransacao(tx, user.ID)
+		if err != nil {
 			return err
 		}
-		if err := tx.Where("owner_user_id = ?", user.ID).Delete(&database.Dashboard{}).Error; err != nil {
+		semAdmin, err := deixariaSemAdminGlobal(tx, atual, "", false, nil)
+		if err != nil {
+			return falhou("falha ao conferir se este é o último administrador", err)
+		}
+		if semAdmin {
+			return errUltimoAdminRemovido
+		}
+		if err := tx.Where("user_id = ?", atual.ID).Delete(&database.UserSiteAccess{}).Error; err != nil {
 			return err
 		}
-		return tx.Delete(&user).Error
+		if err := tx.Where("owner_user_id = ?", atual.ID).Delete(&database.Dashboard{}).Error; err != nil {
+			return err
+		}
+		return tx.Delete(&atual).Error
 	})
 }
 
-func replaceAccesses(userID uint, rows []database.UserSiteAccess) error {
-	return database.DB.Transaction(func(tx *gorm.DB) error {
-		return replaceAccessesTx(tx, userID, rows)
-	})
+func propriaConta(r *http.Request, user database.User) bool {
+	sess := sessionFrom(r)
+	return sess.UserID != 0 && sess.UserID == user.ID
 }
 
 func replaceAccessesTx(tx *gorm.DB, userID uint, rows []database.UserSiteAccess) error {
@@ -213,19 +271,6 @@ func createUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	emUso, err := emailEmUso(email, 0)
-	if err != nil {
-		log.Printf("[API] erro ao conferir o e-mail %q: %v", email, err)
-		writeError(w, http.StatusInternalServerError, "falha ao conferir se o e-mail já está em uso")
-		return
-	}
-	if emUso {
-		writeError(w, http.StatusConflict, "este e-mail já está em uso")
-		return
-	}
-	if recusarIdentidadeCruzada(w, username, email, 0) {
-		return
-	}
 	if req.Role == "" {
 		req.Role = auth.RoleViewer
 	}
@@ -258,9 +303,8 @@ func createUser(w http.ResponseWriter, r *http.Request) {
 		Role:         req.Role,
 		Active:       active,
 	}
-	if err := criarUsuarioComAcessos(&user, accessRows); err != nil {
-		log.Printf("[Auth] erro ao criar o usuário %q: %v", username, err)
-		writeError(w, http.StatusConflict, "usuário ou e-mail já existe, ou os acessos são inválidos")
+	if err := criarUsuarioComAcessos(r.Context(), &user, accessRows); err != nil {
+		responderErroDeEscrita(w, err, "erro ao criar o usuário "+username, "falha ao criar o usuário")
 		return
 	}
 	accesses := make([]auth.Access, 0, len(accessRows))
@@ -289,6 +333,10 @@ func updateUser(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "corpo inválido")
 		return
 	}
+	if req.Active != nil && !*req.Active && propriaConta(r, user) {
+		writeError(w, http.StatusConflict, "você não pode desativar a própria conta")
+		return
+	}
 
 	updates := map[string]any{}
 	if req.Password != nil {
@@ -299,7 +347,9 @@ func updateUser(w http.ResponseWriter, r *http.Request) {
 		}
 		updates["password_hash"] = hash
 	}
-	if req.Nome != nil || req.Email != nil {
+	conferirEmail := req.Nome != nil || req.Email != nil
+	emailNovo := ""
+	if conferirEmail {
 		nomeAtual, emailAtual := user.Nome, user.Email
 		if req.Nome != nil {
 			nomeAtual = *req.Nome
@@ -312,19 +362,7 @@ func updateUser(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
 		}
-		emUso, err := emailEmUso(email, user.ID)
-		if err != nil {
-			log.Printf("[API] erro ao conferir o e-mail %q: %v", email, err)
-			writeError(w, http.StatusInternalServerError, "falha ao conferir se o e-mail já está em uso")
-			return
-		}
-		if emUso {
-			writeError(w, http.StatusConflict, "este e-mail já está em uso")
-			return
-		}
-		if recusarIdentidadeCruzada(w, user.Username, email, user.ID) {
-			return
-		}
+		emailNovo = email
 		if req.Nome != nil {
 			updates["nome"] = nome
 		}
@@ -357,38 +395,47 @@ func updateUser(w http.ResponseWriter, r *http.Request) {
 		rows = validas
 	}
 
-	papelDepois, ativoDepois := user.Role, user.Active
-	if req.Role != nil {
-		papelDepois = *req.Role
-	}
-	if req.Active != nil {
-		ativoDepois = *req.Active
-	}
-	semAdmin, err := deixariaSemAdminGlobal(user, papelDepois, ativoDepois, rows)
+	err := database.TransacaoComTrava(r.Context(), database.TravaDeUsuarios, func(tx *gorm.DB) error {
+		atual, err := lerUsuarioNaTransacao(tx, user.ID)
+		if err != nil {
+			return err
+		}
+		if conferirEmail {
+			if err := conferirIdentidade(tx, atual.Username, emailNovo, atual.ID); err != nil {
+				return err
+			}
+		}
+
+		papelDepois, ativoDepois := atual.Role, atual.Active
+		if req.Role != nil {
+			papelDepois = *req.Role
+		}
+		if req.Active != nil {
+			ativoDepois = *req.Active
+		}
+		semAdmin, err := deixariaSemAdminGlobal(tx, atual, papelDepois, ativoDepois, rows)
+		if err != nil {
+			return falhou("falha ao conferir se este é o último administrador", err)
+		}
+		if semAdmin {
+			return errUltimoAdmin
+		}
+
+		if req.Accesses != nil {
+			if err := replaceAccessesTx(tx, atual.ID, rows); err != nil {
+				return falhou("falha ao gravar os acessos", err)
+			}
+		}
+		if len(updates) > 0 {
+			if err := tx.Model(&atual).Updates(updates).Error; err != nil {
+				return falhou("falha ao atualizar o usuário", err)
+			}
+		}
+		return nil
+	})
 	if err != nil {
-		log.Printf("[Auth] erro ao conferir o último administrador: %v", err)
-		writeError(w, http.StatusInternalServerError, "falha ao conferir se este é o último administrador")
+		responderErroDeEscrita(w, err, "erro ao atualizar o usuário "+strconv.FormatUint(uint64(user.ID), 10), "falha ao atualizar o usuário")
 		return
-	}
-	if semAdmin {
-		writeError(w, http.StatusConflict, "este é o último administrador global ativo: não pode ser desativado, rebaixado nem restrito a uma unidade")
-		return
-	}
-
-	if req.Accesses != nil {
-		if err := replaceAccesses(user.ID, rows); err != nil {
-			log.Printf("[Auth] erro ao trocar acessos do usuário %d: %v", user.ID, err)
-			writeError(w, http.StatusInternalServerError, "falha ao gravar os acessos")
-			return
-		}
-	}
-
-	if len(updates) > 0 {
-		if err := database.DB.Model(&user).Updates(updates).Error; err != nil {
-			log.Printf("[Auth] erro ao atualizar o usuário %d: %v", user.ID, err)
-			writeError(w, http.StatusInternalServerError, "falha ao atualizar o usuário")
-			return
-		}
 	}
 
 	auth.RevokeUser(user.ID)
@@ -401,20 +448,13 @@ func deleteUser(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	semAdmin, err := deixariaSemAdminGlobal(user, "", false, nil)
-	if err != nil {
-		log.Printf("[Auth] erro ao conferir o último administrador: %v", err)
-		writeError(w, http.StatusInternalServerError, "falha ao conferir se este é o último administrador")
-		return
-	}
-	if semAdmin {
-		writeError(w, http.StatusConflict, "não é possível remover o último administrador")
+	if propriaConta(r, user) {
+		writeError(w, http.StatusConflict, "você não pode remover a própria conta")
 		return
 	}
 
-	if err := removerUsuario(user); err != nil {
-		log.Printf("[Auth] erro ao remover o usuário %d: %v", user.ID, err)
-		writeError(w, http.StatusInternalServerError, "falha ao remover o usuário")
+	if err := removerUsuario(r.Context(), user); err != nil {
+		responderErroDeEscrita(w, err, "erro ao remover o usuário "+strconv.FormatUint(uint64(user.ID), 10), "falha ao remover o usuário")
 		return
 	}
 	auth.RevokeUser(user.ID)
@@ -442,12 +482,12 @@ func identidadeValida(nome, email string) (string, string, error) {
 	return nome, email, nil
 }
 
-func emailEmUso(email string, exceto uint) (bool, error) {
+func emailEmUso(tx *gorm.DB, email string, exceto uint) (bool, error) {
 	if email == "" {
 		return false, nil
 	}
 	var contagem int64
-	err := database.DB.Model(&database.User{}).
+	err := tx.Model(&database.User{}).
 		Where("email = ? AND id <> ?", email, exceto).
 		Count(&contagem).Error
 	if err != nil {
@@ -456,9 +496,9 @@ func emailEmUso(email string, exceto uint) (bool, error) {
 	return contagem > 0, nil
 }
 
-func identidadeCruzada(username, email string, exceto uint) (bool, error) {
+func identidadeCruzada(tx *gorm.DB, username, email string, exceto uint) (bool, error) {
 	var contagem int64
-	err := database.DB.Model(&database.User{}).
+	err := tx.Model(&database.User{}).
 		Where("id <> ?", exceto).
 		Where("(email <> '' AND email = ?) OR (? <> '' AND username = ?)", username, email, email).
 		Count(&contagem).Error
@@ -466,20 +506,6 @@ func identidadeCruzada(username, email string, exceto uint) (bool, error) {
 		return false, err
 	}
 	return contagem > 0, nil
-}
-
-func recusarIdentidadeCruzada(w http.ResponseWriter, username, email string, exceto uint) bool {
-	cruzada, err := identidadeCruzada(username, email, exceto)
-	if err != nil {
-		log.Printf("[API] erro ao conferir username e e-mail de %q: %v", username, err)
-		writeError(w, http.StatusInternalServerError, "falha ao conferir se o username ou o e-mail já identifica outra conta")
-		return true
-	}
-	if cruzada {
-		writeError(w, http.StatusConflict, "o username não pode ser o e-mail de outro usuário, nem o e-mail o username de outro")
-		return true
-	}
-	return false
 }
 
 func auditUserTarget(r *http.Request, user database.User) {
@@ -498,9 +524,9 @@ func adminGlobalEfetivo(papel string, acessos []database.UserSiteAccess) bool {
 	return false
 }
 
-func deixariaSemAdminGlobal(user database.User, papelDepois string, ativoDepois bool, acessosDepois []database.UserSiteAccess) (bool, error) {
+func deixariaSemAdminGlobal(tx *gorm.DB, user database.User, papelDepois string, ativoDepois bool, acessosDepois []database.UserSiteAccess) (bool, error) {
 	var atuais []database.UserSiteAccess
-	if err := database.DB.Where("user_id = ?", user.ID).Find(&atuais).Error; err != nil {
+	if err := tx.Where("user_id = ?", user.ID).Find(&atuais).Error; err != nil {
 		return false, err
 	}
 	if !user.Active || !adminGlobalEfetivo(user.Role, atuais) {
@@ -514,7 +540,7 @@ func deixariaSemAdminGlobal(user database.User, papelDepois string, ativoDepois 
 	}
 
 	var outros int64
-	err := database.DB.Raw(`
+	err := tx.Raw(`
 		SELECT count(*) FROM users u
 		WHERE u.active AND u.id <> ?
 		  AND (EXISTS (SELECT 1 FROM user_site_accesses a WHERE a.user_id = u.id AND a.site_id IS NULL AND a.role = ?)

@@ -69,3 +69,46 @@ export const formatUptime = (segundos: number | null | undefined): string => {
 
 export const formatContador = (valor: number | null | undefined): string =>
   valor === null || valor === undefined ? '—' : valor.toLocaleString('pt-BR');
+
+export const rotuloDaVersao = (bruta: string): string => {
+  const versao = bruta.trim().replace(/^v/i, '');
+  return /^\d/.test(versao) ? `v${versao}` : versao;
+};
+
+const DIA_MS = 24 * 60 * 60 * 1000;
+
+const LIMITE_DE_DIAS_SEM_MARCA_FIXA = 3;
+
+const MAXIMO_DE_MARCAS_DIARIAS = 12;
+
+export const rotuloDeTempo = (spanMs: number) => (ms: number): string => {
+  const d = new Date(ms);
+  if (spanMs > LIMITE_DE_DIAS_SEM_MARCA_FIXA * DIA_MS) {
+    return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
+  }
+  if (spanMs > DIA_MS) {
+    return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  }
+  return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+};
+
+const diaSeguinte = (d: Date): Date => new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1);
+
+export const marcasDiarias = (inicioMs: number, fimMs: number): number[] => {
+  const inicio = new Date(inicioMs);
+  let dia = new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate());
+  if (dia.getTime() < inicioMs) dia = diaSeguinte(dia);
+  const marcas: number[] = [];
+  while (dia.getTime() <= fimMs) {
+    marcas.push(dia.getTime());
+    dia = diaSeguinte(dia);
+  }
+  return marcas;
+};
+
+export const marcasDoEixoDeTempo = (inicioMs: number, fimMs: number): number[] | undefined => {
+  if (fimMs - inicioMs <= LIMITE_DE_DIAS_SEM_MARCA_FIXA * DIA_MS) return undefined;
+  const marcas = marcasDiarias(inicioMs, fimMs);
+  const passo = Math.max(1, Math.ceil(marcas.length / MAXIMO_DE_MARCAS_DIARIAS));
+  return marcas.filter((_, i) => i % passo === 0);
+};

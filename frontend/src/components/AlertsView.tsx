@@ -1,7 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { BellOff, BellRing, CheckCircle2, CircleDashed, Clock, Send, XCircle } from 'lucide-react';
 
-import { api, apiErrorMessage, type AlertDelivery, type AlertItem, type AlertStatus } from '../lib/api';
+import {
+  PRONTIDAO_MUDOU,
+  api,
+  apiErrorMessage,
+  type AlertDelivery,
+  type AlertItem,
+  type AlertStatus,
+} from '../lib/api';
 import { formatDateTime, relativeTime } from '../lib/format';
 import { podeOperarNaUnidade } from '../lib/session';
 import { useDialog } from './ui/dialog-context';
@@ -20,24 +27,25 @@ const ESTADOS: { value: AlertStatus | 'all'; label: string }[] = [
   { value: 'all', label: 'Todos' },
 ];
 
+type Severidade = 'critical' | 'high' | 'warning' | 'info';
+
+const SEVERIDADE: Record<Severidade, { rotulo: string; classe: string }> = {
+  critical: { rotulo: 'Crítica', classe: 'badge badge-crit' },
+  high: { rotulo: 'Alta', classe: 'badge badge-high' },
+  warning: { rotulo: 'Atenção', classe: 'badge badge-warn' },
+  info: { rotulo: 'Informativa', classe: 'badge' },
+};
+
 const SEVERIDADES = [
   { value: 'all', label: 'Todas' },
-  { value: 'critical', label: 'Crítica' },
-  { value: 'warning', label: 'Atenção' },
-  { value: 'info', label: 'Informativa' },
+  ...(Object.entries(SEVERIDADE) as [Severidade, { rotulo: string }][]).map(([value, { rotulo }]) => ({
+    value,
+    label: rotulo,
+  })),
 ];
 
-const SEVERIDADE_CLASSE: Record<string, string> = {
-  critical: 'badge badge-crit',
-  warning: 'badge badge-warn',
-  info: 'badge',
-};
-
-const SEVERIDADE_ROTULO: Record<string, string> = {
-  critical: 'Crítica',
-  warning: 'Atenção',
-  info: 'Informativa',
-};
+const seloDaSeveridade = (valor: string) =>
+  SEVERIDADE[valor as Severidade] ?? { rotulo: valor, classe: 'badge' };
 
 const ESTADO_ROTULO: Record<AlertStatus, string> = {
   open: 'Aberto',
@@ -128,6 +136,7 @@ const AlertsView = () => {
     try {
       if (acao === 'ack') await api.ackAlert(alerta.id);
       else await api.resolveAlert(alerta.id);
+      window.dispatchEvent(new CustomEvent(PRONTIDAO_MUDOU));
       dialog.notify(`Alerta ${acao === 'ack' ? 'reconhecido' : 'resolvido'}.`, 'success');
       await carregar();
     } catch (err) {
@@ -184,15 +193,14 @@ const AlertsView = () => {
             const partesOrigem = origem(alerta);
             const repeticao = renotificacoes(alerta);
             const podeAgir = podeOperarNaUnidade(accesses, alerta.site_id);
+            const selo = seloDaSeveridade(alerta.severity);
             return (
               <li
                 key={alerta.id}
                 className="flex flex-col gap-4 border-b border-line px-5 py-4 last:border-b-0 lg:flex-row lg:items-start lg:gap-6"
               >
                 <div className="flex shrink-0 items-center gap-3 lg:w-36 lg:flex-col lg:items-start lg:gap-1.5">
-                  <span className={SEVERIDADE_CLASSE[alerta.severity] ?? 'badge'}>
-                    {SEVERIDADE_ROTULO[alerta.severity] ?? alerta.severity}
-                  </span>
+                  <span className={selo.classe}>{selo.rotulo}</span>
                   <span className="text-xs text-text-faint" title={formatDateTime(alerta.created_at)}>
                     {relativeTime(alerta.created_at)}
                   </span>

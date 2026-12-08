@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Loader2, LogIn } from 'lucide-react';
-import { api } from '../lib/api';
+import { ErroDaApi, api, apiErrorMessage } from '../lib/api';
 import { saveSession, type SessionInfo } from '../lib/session';
 import logo from '../assets/dockkeeper.png';
 
@@ -27,16 +27,14 @@ const LoginView = ({ onLogin, notice, onTokenLogin }: LoginViewProps) => {
       saveSession(session);
       onLogin(session);
     } catch (err) {
-      const raw = (err as Error).message;
-      let message = 'Falha no login. Tente novamente.';
-      try {
-        message = (JSON.parse(raw) as { error?: string }).error ?? message;
-      } catch {
-        if (raw.toLowerCase().includes('failed to fetch')) {
-          message = 'Não foi possível falar com a API. Verifique se o backend está no ar.';
-        }
-      }
-      setError(message);
+      const semResposta =
+        !(err instanceof ErroDaApi) &&
+        (err instanceof TypeError || (err instanceof Error && /failed to fetch/i.test(err.message)));
+      setError(
+        semResposta
+          ? 'Não foi possível falar com a API. Verifique se o backend está no ar.'
+          : apiErrorMessage(err, 'Falha no login. Tente novamente.'),
+      );
     } finally {
       setSending(false);
     }

@@ -5,7 +5,14 @@ import {
   RefreshCw, Search, ShieldQuestion, Router, Printer, Monitor,
   HardDrive, Pencil, X, Globe, Lock,
 } from 'lucide-react';
-import { api, type HostInventoryPatch, type NetworkHostView, type NetworkInventory, type Site } from '../lib/api';
+import {
+  api,
+  apiErrorMessage,
+  type HostInventoryPatch,
+  type NetworkHostView,
+  type NetworkInventory,
+  type Site,
+} from '../lib/api';
 import { formatDateTime, relativeTime } from '../lib/format';
 import { useDialog } from './ui/dialog-context';
 import { useRole } from './ui/session-context';
@@ -201,7 +208,7 @@ const HostEditModal = ({ host, sites, onClose, onSaved }: HostEditModalProps) =>
       dialog.notify(`Cadastro de ${host.ip} gravado.`, 'success');
       onSaved(updated);
     } catch (err) {
-      dialog.notify((err as Error).message || 'Falha ao gravar o cadastro.', 'error');
+      dialog.notify(apiErrorMessage(err, 'Falha ao gravar o cadastro.'), 'error');
     } finally {
       setSaving(false);
     }
@@ -365,7 +372,7 @@ const NetworkView = () => {
       }, SCAN_SETTLE_MS);
     } catch (err) {
       setScanning(false);
-      dialog.notify((err as Error).message || 'Falha ao disparar a varredura.', 'error');
+      dialog.notify(apiErrorMessage(err, 'Falha ao disparar a varredura.'), 'error');
     }
   };
 

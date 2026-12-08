@@ -159,7 +159,22 @@ entrega a existência da conta. Os dois erros já colapsavam na mesma resposta
 HTTP, então a ordem não muda nada para o cliente legítimo.
 
 O limite de tentativa responde `429` **antes** de conferir a senha, o que também
-tira o custo de CPU do atacante. Ver [`configuracao.md`](configuracao.md).
+tira o custo de CPU do atacante. A tentativa é **reservada** no limitador, sob um
+lock só, antes do bcrypt: numa rajada paralela, no máximo `LOGIN_RATE_MAX_USER`
+pedidos chegam a conferir a senha da mesma conta. Senha errada mantém a reserva;
+erro interno devolve; login certo zera a conta e não conta para o IP. Ver
+[`configuracao.md`](configuracao.md).
+
+**Byte nulo no usuário.** O Postgres recusa `0x00` em texto. Identificador com
+byte nulo é credencial inválida sem ir ao banco, com o mesmo hash de descarte, e
+conta no limite como qualquer outra tentativa.
+
+**Usuário tentado na auditoria.** Todo pedido de login decodificado grava uma
+linha `auth.login` com `target_type=user` e `target_label` igual ao que foi
+digitado no campo de usuário, inclusive na recusa por limite. Consequência
+aceita: senha digitada por engano no campo de usuário fica na auditoria pelo
+prazo de `AUDIT_RETENTION_DAYS`. A auditoria troca byte nulo e UTF-8 inválido
+por U+FFFD em todo campo de texto e no detalhe, e corta por caractere.
 
 **Identificador.** O campo `username` do login aceita o nome de usuário ou o
 e-mail cadastrado, comparados em minúsculas. A busca é uma consulta só

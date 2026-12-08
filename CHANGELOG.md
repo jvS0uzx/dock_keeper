@@ -10,15 +10,88 @@ abaixo dela são o histórico de entregas na `main` antes da numeração.
 
 ## [Não lançado]
 
+### Adicionado
+
+- Migração 021: índice único parcial `uq_alerts_key_vivo` em `alerts(key)` para
+  linhas fora de `resolved`. Antes de criar o índice, fecha as duplicatas vivas
+  (fica a de maior id) e registra a contagem em `migracao_limpeza`.
+- Migração 022: alerta reconhecido com entrega `sem_canal` passa a `dispensado`,
+  no alerta e nas linhas de `alert_deliveries`.
+- Severidade `high` aparece como "Alta" na tela de Alertas, com cor própria
+  (`--color-high`, `.badge-high`) e opção no filtro.
+
+### Mudado
+
+- A coleta (`stream_metrics.sh`) manda `docker_ok`, verdadeiro só quando o
+  `docker ps -a` saiu com 0, e a inspeção traz `exit_code` e `restart_policy`.
+- A vigia de containers decide pelo nome: estado fora de `running` só abre
+  `container_down` na 3ª amostra seguida; `exited` com código 0 e política `no`
+  ou vazia é job concluído e não alerta; `unhealthy` só abre depois de 3 minutos
+  seguidos; amostra com `docker_ok` falso não abre, não fecha e não mexe em
+  contagem.
+- `Enqueue` grava com `INSERT ... ON CONFLICT DO NOTHING` contra o índice
+  `uq_alerts_key_vivo`; quem perde a corrida renotifica o incidente vivo.
+- A retomada de alertas presos sem canal vale para qualquer canal ativo
+  (webhook e ntfy incluídos), não só o Telegram. Preso fora de
+  `ALERT_RESUME_HOURS` vira `dispensado`.
+- Reconhecer um alerta `sem_canal` dispensa a entrega e desconta o medidor
+  `dockkeeper_alertas_sem_canal`. Alerta reconhecido ainda `pendente` que o
+  despachante encontra sem canal vira `dispensado`, não `sem_canal`; o aviso de degradação relê o `/api/readyz` no
+  reconhecimento e a cada 5 s enquanto estiver visível.
+- Login recusado grava na auditoria o usuário tentado (`target_type=user`,
+  `target_label`), inclusive na recusa por limite. A auditoria troca byte nulo e
+  UTF-8 inválido por U+FFFD e corta texto por caractere.
+- Log de container aberto com `--timestamps`: `log_entries.timestamp` passa a ser
+  o carimbo do Docker, não o instante de recebimento. A tela continua recebendo
+  as 100 últimas linhas, sem o carimbo.
+- A malha deixa de fora, em nós e arestas, o servidor marcado fora do
+  balanceador.
+- `docs/configuracao.md` e `.env.example` passam a trazer os padrões da eleição
+  da malha que o código usa: `MALHA_ELEICAO_INTERVAL=1m`,
+  `MALHA_MARGEM_TROCA_PCT=25`, `MALHA_CICLOS_TROCA=2`.
+
 ### Corrigido
 
+- O painel subido pelo Docker Compose não fazia login: a imagem gravava `/api` como base e as chamadas já levam `/api`, resultando em `/api/api/...`.
 - `container_down` de container removido do host fecha sozinho, com
   `[INFO] Container <nome> foi removido de <host>`, na primeira rodada do
-  `docker ps -a` que lista outros containers e não lista ele. Antes, o alerta de
-  container que deixava de existir (os temporários `<12 hex>_<nome>` do Compose,
-  por exemplo) ficava `open` para sempre. Rodada com a lista vazia não fecha nada,
-  porque `docker ps` que falha chega igual a um host sem containers. O estado de
-  reinícios do container removido também é descartado.
+  `docker ps -a` com `docker_ok` verdadeiro que não lista ele, inclusive quando
+  a lista vem vazia. Antes, o alerta de container que deixava de existir (os
+  temporários `<12 hex>_<nome>` do Compose, por exemplo) ficava `open` para
+  sempre. Rodada com `docker ps` falhando não fecha nada. O estado de reinícios
+  do container removido também é descartado.
+- Inspeção de containers no Docker 29: o template usa `.ID` e não cai mais no
+  mapa cru, onde `.State.Health` falhava e sumiam da inspeção os containers sem
+  healthcheck.
+- Alerta falso de container recriado pelo Compose, de job que terminou com
+  sucesso e de healthcheck que oscila por poucos segundos.
+- 50 aberturas simultâneas do mesmo alerta deixam 1 linha aberta.
+- Alerta reconhecido sem canal não prende mais o aviso de degradação.
+- Login com byte nulo no usuário responde 401 e conta no limite de tentativas,
+  em vez de 500. O limitador reserva a tentativa antes de conferir a senha: uma
+  rajada paralela confere no máximo `LOGIN_RATE_MAX_USER` senhas. Erro interno
+  devolve a reserva; login certo zera a conta e não conta para o IP.
+- Administrador não desativa nem apaga a própria conta (409), e a tela de
+  Usuários não oferece as duas ações na linha de quem está logado.
+- Escritas concorrentes: sempre sobra 1 administrador global ativo; dois
+  cadastros não ficam com o mesmo endereço; username e e-mail de usuários
+  diferentes não se cruzam; o limite de 20 painéis vale em paralelo; unidade não
+  é apagada enquanto um dispositivo se inscreve nela.
+- Log de container aberto várias vezes grava cada linha uma vez.
+- Container renomeado aparece com o nome novo na coleta seguinte, inclusive
+  depois de reconectar; antes, a reconexão criava uma segunda linha em
+  `containers`.
+- Sonda de PostgreSQL em container usa o `POSTGRES_USER` do próprio container
+  (e `-d postgres` na sonda de instância), em vez de fixar `-U postgres`.
+- `.env` é carregado antes de configurar o log, e nenhuma variável de ambiente
+  é lida na inicialização de pacote: `LOG_LEVEL`, `TREND_RETENTION_DAYS`,
+  `HOST_RETENTION_DAYS` e `LOGIN_RATE_MAX_KEYS` definidos só no `.env` passam a
+  valer fora do Compose.
+- Erro da API aparece nas telas com o texto do campo `error`, sem JSON.
+- O rodapé do menu mostra a versão do deploy: o estágio de build do frontend
+  recebe `VERSAO`.
+- Gráfico de disco em 7 dias mostra a data no eixo, e gráficos de 3 a 7 dias não
+  repetem a mesma data em marcas vizinhas.
 - Uma chave de alerta não fica mais com duas linhas abertas. Quando o incidente
   passa de `ALERT_RESUME_HOURS` sem sinal de vida e volta, a linha nova é criada
   e a antiga vira `resolved` na mesma transação, com `resolved_at` no seu

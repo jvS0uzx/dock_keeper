@@ -6,11 +6,13 @@ import LoginView from './LoginView';
 import { loadSession } from '../lib/session';
 import type { SessionInfo } from '../lib/session';
 
-vi.mock('../lib/api', () => ({
+vi.mock('../lib/api', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../lib/api')>()),
   api: { login: vi.fn() },
 }));
 
 import { api } from '../lib/api';
+import { erroDaApi } from '../test/erroDaApi';
 
 const sessaoValida: SessionInfo = {
   token: 'token-de-teste',
@@ -43,7 +45,7 @@ describe('LoginView', () => {
   });
 
   it('credencial recusada mostra a mensagem que a API devolveu', async () => {
-    vi.mocked(api.login).mockRejectedValue(new Error('{"error":"usuário ou senha inválidos"}'));
+    vi.mocked(api.login).mockRejectedValue(erroDaApi('usuário ou senha inválidos'));
     const onLogin = vi.fn();
 
     render(<LoginView onLogin={onLogin} />);

@@ -21,7 +21,7 @@ limpar_texto() {
 consultar() {
   local saida rc
   if [ "$EM_CONTAINER" = true ]; then
-    saida=$(docker exec "$CONTAINER_NOME" psql -U postgres -w -At -F'|' -c "$1" 2>/dev/null </dev/null)
+    saida=$(docker exec "$CONTAINER_NOME" psql -U "$USUARIO_PG" -d postgres -w -At -F'|' -c "$1" 2>/dev/null </dev/null)
   else
     saida=$($PSQL_CMD -w -At -F'|' -p "$PORTA" -c "$1" 2>/dev/null </dev/null)
   fi
@@ -32,10 +32,16 @@ consultar() {
 
 erro_da_consulta() {
   if [ "$EM_CONTAINER" = true ]; then
-    docker exec "$CONTAINER_NOME" psql -U postgres -w -At -F'|' -c "$1" 2>&1 >/dev/null </dev/null | head -1 | limpar_texto
+    docker exec "$CONTAINER_NOME" psql -U "$USUARIO_PG" -d postgres -w -At -F'|' -c "$1" 2>&1 >/dev/null </dev/null | head -1 | limpar_texto
   else
     $PSQL_CMD -w -At -F'|' -p "$PORTA" -c "$1" 2>&1 >/dev/null </dev/null | head -1 | limpar_texto
   fi
+}
+
+usuario_do_container() {
+  local usuario
+  usuario=$(docker exec "$1" printenv POSTGRES_USER 2>/dev/null </dev/null | tr -cd 'A-Za-z0-9_.-')
+  printf '%s' "${usuario:-postgres}"
 }
 
 cliente_disponivel() {
@@ -152,11 +158,16 @@ sondar_instancia() {
   MOTIVO=""
   BASES=""
   CONTAINER_SEGURO=$(printf '%s' "$CONTAINER_NOME" | limpar_texto)
+  USUARIO_PG=postgres
 
   if ! cliente_disponivel; then
     MOTIVO="Instância detectada, sem cliente psql disponível para consultá-la"
     emitir_instancia
     return
+  fi
+
+  if [ "$EM_CONTAINER" = true ]; then
+    USUARIO_PG=$(usuario_do_container "$CONTAINER_NOME")
   fi
 
   versao=$(consultar "$SQL_VERSAO")

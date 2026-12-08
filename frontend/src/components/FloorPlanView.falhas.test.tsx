@@ -6,10 +6,11 @@ import { SessionContext, type SessionState } from './ui/session-context';
 import { SiteScopeContext, type SiteScopeState } from './ui/site-scope-context';
 import { DialogContext, type DialogApi } from './ui/dialog-context';
 import { NavigationContext } from './ui/navigation-context';
+import { erroDaApi } from '../test/erroDaApi';
 
 const api = vi.hoisted(() => ({
   floorPlans: vi.fn(async () => [{ id: 3, name: 'Térreo', site_id: 1, created_at: '', pins: [] }]),
-  floorPlan: vi.fn(() => Promise.reject(new Error(JSON.stringify({ error: 'marcadores indisponíveis' })))),
+  floorPlan: vi.fn(() => Promise.reject(erroDaApi('marcadores indisponíveis'))),
   floorPlanImageUrl: vi.fn(async () => 'blob:planta'),
   networkHosts: vi.fn(async () => ({ hosts: [], scan_active: true, scan_cidrs: [], last_scan: null })),
 }));

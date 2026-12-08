@@ -101,7 +101,7 @@ func TestStreamDockerLogsTransmiteAsDuasSaidas(t *testing.T) {
 	}
 
 	mu.Lock()
-	if comando != "docker logs -f --tail 100 -- web" {
+	if comando != "docker logs -f --timestamps --tail 100 -- web" {
 		t.Errorf("comando remoto = %q", comando)
 	}
 	mu.Unlock()

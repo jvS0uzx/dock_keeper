@@ -7,7 +7,7 @@ import (
 )
 
 func TestLimiteDeChavesDoRateLimiter(t *testing.T) {
-	l := newLoginLimiter(15*time.Minute, 30, 8)
+	l := newLoginLimiter(15*time.Minute, 30, 8, defaultLoginMaxKeys)
 	l.maxKeys = 200
 
 	for i := 0; i < 5000; i++ {
@@ -24,7 +24,7 @@ func TestLimiteDeChavesDoRateLimiter(t *testing.T) {
 }
 
 func TestPodaDoLimitadorPreservaQuemEstaBloqueado(t *testing.T) {
-	l := newLoginLimiter(15*time.Minute, 3, 2)
+	l := newLoginLimiter(15*time.Minute, 3, 2, defaultLoginMaxKeys)
 	l.maxKeys = 50
 
 	for i := 0; i < 3; i++ {
@@ -45,7 +45,7 @@ func TestPodaDoLimitadorPreservaQuemEstaBloqueado(t *testing.T) {
 
 func TestChavesVelhasSaemNaPoda(t *testing.T) {
 	agora := time.Now()
-	l := newLoginLimiter(15*time.Minute, 30, 8)
+	l := newLoginLimiter(15*time.Minute, 30, 8, defaultLoginMaxKeys)
 	l.maxKeys = 130
 	l.now = func() time.Time { return agora }
 

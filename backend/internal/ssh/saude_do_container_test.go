@@ -3,6 +3,7 @@ package ssh
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/jvS0uzx/dock_keeper/internal/database"
 )
@@ -29,7 +30,7 @@ func TestStoreContainerMetricsSemInspecaoGravaNulo(t *testing.T) {
 	payload := SysPayload{
 		PS: []DockerPSPayload{{DockerID: "zzs1", Name: "zz-sem-inspecao", State: "running", Status: "Up 1h"}},
 	}
-	storeContainerMetrics(alvo, payload, map[string]string{})
+	storeContainerMetrics(alvo, payload, map[string]containerConhecido{})
 
 	metricas := metricasDoServidor(t, srv.ID)
 	if len(metricas) != 1 {
@@ -52,7 +53,7 @@ func TestStoreContainerMetricsSemHealthcheckNaoViraNulo(t *testing.T) {
 			{DockerID: "zzs2", RestartCount: pontosDeReinicio(0), OOMKilled: new(bool), Health: ""},
 		},
 	}
-	storeContainerMetrics(alvo, payload, map[string]string{})
+	storeContainerMetrics(alvo, payload, map[string]containerConhecido{})
 
 	m := metricasDoServidor(t, srv.ID)[0]
 	if m.Health == nil || *m.Health != "" {
@@ -71,14 +72,19 @@ func amostraEmLoop(reinicios int) ([]DockerPSPayload, []DockerInspectPayload) {
 		[]DockerInspectPayload{{DockerID: "zzl1", RestartCount: pontosDeReinicio(reinicios), OOMKilled: new(bool)}}
 }
 
+func observarEmLoop(v *vigiaDeContainers, reinicios int) {
+	ps, inspecao := amostraEmLoop(reinicios)
+	v.observe(ps, inspecao, true)
+}
+
 func TestVigiaNaoResolveContainerEmRestartLoop(t *testing.T) {
 	avisos := capturarAvisos(t)
 	resolvidos := capturarResolvidos(t)
 	v := newVigiaDeContainers(alvoDeGatilho())
 
-	v.observe(amostraEmLoop(5))
-	v.observe(amostraEmLoop(6))
-	v.observe(amostraEmLoop(7))
+	observarEmLoop(v, 5)
+	observarEmLoop(v, 6)
+	observarEmLoop(v, 7)
 
 	if got := resolvidos(); len(got) != 0 {
 		t.Fatalf("resolvidos = %v, esperado nenhum enquanto o container reinicia em ciclo", got)
@@ -94,11 +100,11 @@ func TestVigiaResolveDepoisDeReinicioEstabilizar(t *testing.T) {
 	resolvidos := capturarResolvidos(t)
 	v := newVigiaDeContainers(alvoDeGatilho())
 
-	v.observe(amostraEmLoop(5))
-	v.observe(amostraEmLoop(6))
-	v.observe(amostraEmLoop(7))
+	observarEmLoop(v, 5)
+	observarEmLoop(v, 6)
+	observarEmLoop(v, 7)
 	for range amostrasParaEstabilizar {
-		v.observe(amostraEmLoop(7))
+		observarEmLoop(v, 7)
 	}
 
 	got := resolvidos()
@@ -112,7 +118,7 @@ func TestVigiaSemContagemAnteriorNaoInventaLoop(t *testing.T) {
 	resolvidos := capturarResolvidos(t, "container_down:"+srvGatilho+":worker")
 	v := newVigiaDeContainers(alvoDeGatilho())
 
-	v.observe(amostraEmLoop(5))
+	observarEmLoop(v, 5)
 
 	got := resolvidos()
 	if len(got) != 1 {
@@ -125,8 +131,8 @@ func TestVigiaUmReinicioIsoladoNaoViraLoop(t *testing.T) {
 	capturarResolvidos(t)
 	v := newVigiaDeContainers(alvoDeGatilho())
 
-	v.observe(amostraEmLoop(5))
-	v.observe(amostraEmLoop(6))
+	observarEmLoop(v, 5)
+	observarEmLoop(v, 6)
 
 	for _, a := range avisos() {
 		if strings.Contains(a.texto, "reiniciando em ciclo") {
@@ -144,8 +150,10 @@ func TestVigiaOOMAntigoNaoAlertaSemNovoReinicio(t *testing.T) {
 		return []DockerPSPayload{{DockerID: "zzo9", Name: "fila", State: "running"}},
 			[]DockerInspectPayload{{DockerID: "zzo9", RestartCount: pontosDeReinicio(2), OOMKilled: verdadeiro()}}
 	}
-	v.observe(amostra())
-	v.observe(amostra())
+	for range 2 {
+		ps, inspecao := amostra()
+		v.observe(ps, inspecao, true)
+	}
 
 	for _, a := range avisos() {
 		if strings.Contains(a.texto, "falta de memória") {
@@ -158,6 +166,8 @@ func TestVigiaAlertaUnhealthyEOOMComEstadoRunning(t *testing.T) {
 	avisos := capturarAvisos(t)
 	resolvidos := capturarResolvidos(t)
 	v := newVigiaDeContainers(alvoDeGatilho())
+	agora := time.Date(2026, 12, 7, 12, 0, 0, 0, time.UTC)
+	v.agora = func() time.Time { return agora }
 
 	v.observe(
 		[]DockerPSPayload{
@@ -168,8 +178,10 @@ func TestVigiaAlertaUnhealthyEOOMComEstadoRunning(t *testing.T) {
 			{DockerID: "zzu1", Health: "unhealthy"},
 			{DockerID: "zzo1", RestartCount: pontosDeReinicio(3), OOMKilled: verdadeiro()},
 		},
+		true,
 	)
 
+	agora = agora.Add(toleranciaSemSaude)
 	v.observe(
 		[]DockerPSPayload{
 			{DockerID: "zzu1", Name: "web", State: "running"},
@@ -179,6 +191,7 @@ func TestVigiaAlertaUnhealthyEOOMComEstadoRunning(t *testing.T) {
 			{DockerID: "zzu1", Health: "unhealthy"},
 			{DockerID: "zzo1", RestartCount: pontosDeReinicio(4), OOMKilled: verdadeiro()},
 		},
+		true,
 	)
 
 	if got := resolvidos(); len(got) != 0 {

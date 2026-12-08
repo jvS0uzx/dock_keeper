@@ -42,14 +42,14 @@ func apiAddr() string {
 }
 
 func main() {
-	observabilidade.Configurar()
-	log.Printf("Iniciando motor DockKeeper %s...", versao.Versao)
-
 	for _, arquivo := range []string{"../.env", ".env"} {
 		if err := godotenv.Load(arquivo); err != nil && !errors.Is(err, os.ErrNotExist) {
 			log.Printf("Arquivo %s ignorado, não foi possível ler: %v", arquivo, err)
 		}
 	}
+
+	observabilidade.Configurar()
+	log.Printf("Iniciando motor DockKeeper %s...", versao.Versao)
 
 	cfg, err := api.LoadConfig(apiAddr())
 	if err != nil {

@@ -70,7 +70,7 @@ func TestCanalDeVoltaRetomaOAlertaPreso(t *testing.T) {
 }
 
 func TestRetomadaRespeitaAJanela(t *testing.T) {
-	semCanal(t)
+	falso := semCanal(t)
 	chave := prefixoFila + "sem-canal-antigo"
 
 	Enqueue(Entrada{Key: chave, Text: "[CRITICO] incidente da semana passada"})
@@ -84,8 +84,11 @@ func TestRetomadaRespeitaAJanela(t *testing.T) {
 	dispatchPending(time.Now().UTC())
 
 	a := alertaDaChave(t, chave)
-	if a.Delivery != database.AlertDeliverySemCanal {
-		t.Errorf("alerta de 72 h foi retomado com janela de 24 h: delivery = %q", a.Delivery)
+	if a.Delivery != database.AlertDeliveryDispensado {
+		t.Errorf("alerta de 72 h com janela de 24 h: delivery = %q, esperado dispensado", a.Delivery)
+	}
+	if n := falso.enviosCom("[CRITICO] incidente da semana passada"); n != 0 {
+		t.Errorf("alerta fora da janela foi enviado %d vez(es)", n)
 	}
 }
 

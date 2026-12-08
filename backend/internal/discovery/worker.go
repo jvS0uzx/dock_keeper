@@ -222,17 +222,20 @@ func persist(hosts []scan.Host, siteID *uint) {
 	}
 }
 
-var hostRetention = database.RetentionDays("HOST_RETENTION_DAYS", database.DefaultHostRetentionDays)
+func retencaoDeHosts() time.Duration {
+	return database.RetentionDays("HOST_RETENTION_DAYS", database.DefaultHostRetentionDays)
+}
 
 func prune() {
-	cutoff := time.Now().UTC().Add(-hostRetention)
+	retencao := retencaoDeHosts()
+	cutoff := time.Now().UTC().Add(-retencao)
 	res := database.DB.Where("last_seen < ?", cutoff).Delete(&database.NetworkHost{})
 	if res.Error != nil {
 		log.Printf("[Discovery] erro ao podar hosts antigos: %v", res.Error)
 		return
 	}
 	if res.RowsAffected > 0 {
-		log.Printf("[Discovery] %d hosts sem contato há %s removidos", res.RowsAffected, hostRetention)
+		log.Printf("[Discovery] %d hosts sem contato há %s removidos", res.RowsAffected, retencao)
 	}
 }
 

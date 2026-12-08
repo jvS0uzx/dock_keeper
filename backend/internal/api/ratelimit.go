@@ -33,15 +33,19 @@ type loginLimiter struct {
 	now func() time.Time
 }
 
-func newLoginLimiter(window time.Duration, maxIP, maxUser int) *loginLimiter {
+func newLoginLimiter(window time.Duration, maxIP, maxUser, maxKeys int) *loginLimiter {
 	return &loginLimiter{
 		failures: make(map[string][]time.Time),
 		window:   window,
 		maxIP:    maxIP,
 		maxUser:  maxUser,
-		maxKeys:  config.Inteiro("LOGIN_RATE_MAX_KEYS", defaultLoginMaxKeys),
+		maxKeys:  maxKeys,
 		now:      time.Now,
 	}
+}
+
+func tetoDeChavesDoLimitador() int {
+	return config.Inteiro("LOGIN_RATE_MAX_KEYS", defaultLoginMaxKeys)
 }
 
 func ipKey(ip string) string     { return "ip:" + ip }
@@ -60,6 +64,10 @@ func (l *loginLimiter) allowed(ip, username string) bool {
 func (l *loginLimiter) fail(ip, username string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
+	l.marcarLocked(ip, username)
+}
+
+func (l *loginLimiter) marcarLocked(ip, username string) {
 	now := l.now()
 	l.failures[ipKey(ip)] = append(l.failures[ipKey(ip)], now)
 	l.failures[userKey(username)] = append(l.failures[userKey(username)], now)
@@ -73,6 +81,39 @@ func (l *loginLimiter) fail(ip, username string) {
 	}
 
 	l.podarLocked()
+}
+
+func (l *loginLimiter) reservar(ip, conta string) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.countLocked(ipKey(ip)) >= l.maxIP || l.countLocked(userKey(conta)) >= l.maxUser {
+		return false
+	}
+	l.marcarLocked(ip, conta)
+	return true
+}
+
+func (l *loginLimiter) sucesso(ip, conta string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	delete(l.failures, userKey(conta))
+	l.tirarUmaLocked(ipKey(ip))
+}
+
+func (l *loginLimiter) devolver(ip, conta string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.tirarUmaLocked(ipKey(ip))
+	l.tirarUmaLocked(userKey(conta))
+}
+
+func (l *loginLimiter) tirarUmaLocked(chave string) {
+	marcas := l.failures[chave]
+	if len(marcas) <= 1 {
+		delete(l.failures, chave)
+		return
+	}
+	l.failures[chave] = marcas[:len(marcas)-1]
 }
 
 func (l *loginLimiter) podarLocked() {
@@ -224,7 +265,17 @@ const (
 	defaultRecusaAnonimaMax = 30
 )
 
-var ingestLimiter = newLoginLimiter(defaultIngestWindow, defaultIngestMax, defaultIngestMax)
+var (
+	ingestaoUnica sync.Once
+	ingestao      *loginLimiter
+)
+
+func limitadorDeIngestao() *loginLimiter {
+	ingestaoUnica.Do(func() {
+		ingestao = newLoginLimiter(defaultIngestWindow, defaultIngestMax, defaultIngestMax, tetoDeChavesDoLimitador())
+	})
+	return ingestao
+}
 
 func janelaDeIngestao() time.Duration {
 	return config.Duracao("INGEST_RATE_WINDOW", defaultIngestWindow)
@@ -281,9 +332,10 @@ func chaveDeRecusaAnonima(r *http.Request) string {
 }
 
 func recusasAnonimasNoTeto(w http.ResponseWriter, r *http.Request) bool {
-	ingestLimiter.mu.Lock()
-	recusas := ingestLimiter.contarNaJanelaLocked(chaveDeRecusaAnonima(r), janelaDeIngestao())
-	ingestLimiter.mu.Unlock()
+	limitador := limitadorDeIngestao()
+	limitador.mu.Lock()
+	recusas := limitador.contarNaJanelaLocked(chaveDeRecusaAnonima(r), janelaDeIngestao())
+	limitador.mu.Unlock()
 	if recusas < tetoDeRecusaAnonima() {
 		return false
 	}
@@ -295,7 +347,7 @@ func recusasAnonimasNoTeto(w http.ResponseWriter, r *http.Request) bool {
 }
 
 func contarRecusaAnonima(r *http.Request) {
-	ingestLimiter.usar(chaveDeRecusaAnonima(r), tetoDeRecusaAnonima(), janelaDeIngestao())
+	limitadorDeIngestao().usar(chaveDeRecusaAnonima(r), tetoDeRecusaAnonima(), janelaDeIngestao())
 }
 
 func (l *loginLimiter) contarNaJanelaLocked(chave string, janela time.Duration) int {
@@ -310,13 +362,13 @@ func (l *loginLimiter) contarNaJanelaLocked(chave string, janela time.Duration) 
 }
 
 func auditarSoAPrimeiraRecusa(r *http.Request, chave string) {
-	if inedita, _ := ingestLimiter.usar("recusa-auditada:"+chave, 1, janelaDeIngestao()); !inedita {
+	if inedita, _ := limitadorDeIngestao().usar("recusa-auditada:"+chave, 1, janelaDeIngestao()); !inedita {
 		auditHandledByHandler(r)
 	}
 }
 
 func limitarTaxa(w http.ResponseWriter, r *http.Request, chave string, teto int) bool {
-	permitido, espera := ingestLimiter.usar(chave, teto, janelaDeIngestao())
+	permitido, espera := limitadorDeIngestao().usar(chave, teto, janelaDeIngestao())
 	if permitido {
 		return true
 	}

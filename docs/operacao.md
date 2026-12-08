@@ -665,12 +665,13 @@ O que o operador vê:
 | `/readyz` | `alertas: desligado`, `alertas_sem_canal: N` e o motivo em `degradado` |
 | `/metrics` | `dockkeeper_alertas_sem_canal` |
 
-O que fazer: configurar `TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID`. Assim que o canal responde
-— no boot ou quando a revalidação em segundo plano o encontra de volta — o despachante
-**retoma** sozinho os alertas presos que ainda estão abertos e foram vistos (`last_seen_at`) nas
-últimas `ALERT_RESUME_HOURS` (padrão 24). Um incidente que começou há uma semana e continua
-acontecendo hoje é retomado; um que parou há uma semana é ruído, e o alerta continua visível na
-tela de qualquer jeito.
+O que fazer: configurar um canal (`TELEGRAM_BOT_TOKEN` e `TELEGRAM_CHAT_ID`, `ALERT_WEBHOOK_URL`
+ou o ntfy). No primeiro ciclo do despachante com algum canal ativo, ele **retoma** sozinho os
+alertas presos que ainda estão abertos e foram vistos (`last_seen_at`) nas últimas
+`ALERT_RESUME_HOURS` (padrão 24), e marca como `dispensado` os que ficaram fora dessa janela. Um
+incidente que começou há uma semana e continua acontecendo hoje é retomado; um que parou há uma
+semana é ruído, e o alerta continua visível na tela de qualquer jeito. Reconhecer o alerta na
+tela também dispensa a entrega, e o aviso de degradação some no mesmo instante.
 
 Enquanto não há canal, o incidente vivo reaproveita a própria linha, então ele não vira uma linha
 nova a cada ciclo do motor de regras. O que mudou: alerta preso **sem sinal de vida** há mais de

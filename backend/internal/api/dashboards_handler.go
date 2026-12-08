@@ -249,19 +249,6 @@ func saveDashboard(w http.ResponseWriter, r *http.Request, sess auth.Session, ex
 		writeError(w, http.StatusConflict, "você já tem um dashboard com esse nome")
 		return
 	}
-	if existing == nil {
-		total, err := dashboardsDoDono(sess.UserID)
-		if err != nil {
-			log.Printf("[API] erro ao contar os dashboards do usuário %d: %v", sess.UserID, err)
-			writeError(w, http.StatusInternalServerError, "falha ao conferir o limite de dashboards")
-			return
-		}
-		if total >= maxDashboardsPerUser {
-			writeError(w, http.StatusBadRequest, "limite de 20 dashboards por usuário atingido")
-			return
-		}
-	}
-
 	board := database.Dashboard{OwnerUserID: sess.UserID, Name: in.Name}
 	if existing != nil {
 		board = *existing
@@ -269,6 +256,16 @@ func saveDashboard(w http.ResponseWriter, r *http.Request, sess auth.Session, ex
 	}
 	err := database.DB.Transaction(func(tx *gorm.DB) error {
 		if existing == nil {
+			if err := tx.Exec("SELECT id FROM users WHERE id = ? FOR UPDATE", sess.UserID).Error; err != nil {
+				return falhou("falha ao conferir o limite de dashboards", err)
+			}
+			total, err := dashboardsDoDono(tx, sess.UserID)
+			if err != nil {
+				return falhou("falha ao conferir o limite de dashboards", err)
+			}
+			if total >= maxDashboardsPerUser {
+				return erroDeEscrita{status: http.StatusBadRequest, publico: "limite de 20 dashboards por usuário atingido"}
+			}
 			if err := tx.Omit("Panels").Create(&board).Error; err != nil {
 				return err
 			}
@@ -292,6 +289,11 @@ func saveDashboard(w http.ResponseWriter, r *http.Request, sess auth.Session, ex
 		}
 		return nil
 	})
+	var recusa erroDeEscrita
+	if errors.As(err, &recusa) {
+		responderErroDeEscrita(w, err, "erro ao gravar o dashboard "+in.Name, "falha ao gravar o dashboard")
+		return
+	}
 	if err != nil {
 		if errors.Is(err, gorm.ErrDuplicatedKey) || strings.Contains(err.Error(), "idx_dashboard_owner_name") {
 			writeError(w, http.StatusConflict, "você já tem um dashboard com esse nome")
@@ -311,8 +313,8 @@ func saveDashboard(w http.ResponseWriter, r *http.Request, sess auth.Session, ex
 	writeJSON(w, status, viewOf(board, func(database.DashboardPanel) bool { return true }))
 }
 
-func dashboardsDoDono(dono uint) (int64, error) {
+func dashboardsDoDono(tx *gorm.DB, dono uint) (int64, error) {
 	var total int64
-	err := database.DB.Model(&database.Dashboard{}).Where("owner_user_id = ?", dono).Count(&total).Error
+	err := tx.Model(&database.Dashboard{}).Where("owner_user_id = ?", dono).Count(&total).Error
 	return total, err
 }

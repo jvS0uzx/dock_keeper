@@ -1,6 +1,6 @@
 import React, { useEffect, useState, useRef, useMemo } from 'react';
 import { Search, Play, Square, RefreshCw, Terminal, X, Cpu, MemoryStick, ChevronDown, ChevronRight, Folder } from 'lucide-react';
-import { api, type ContainerLiveStat } from '../lib/api';
+import { api, apiErrorMessage, type ContainerLiveStat } from '../lib/api';
 import { useStreamComReconexao } from './ui/stream-reconnect';
 import { formatBytes } from '../lib/format';
 import {
@@ -149,7 +149,7 @@ const ContainersView = () => {
       await api.containerAction(c.server_id, c.name, action);
       dialog.notify(`Comando "${action}" enviado para ${c.name}.`, 'success');
     } catch (err) {
-      dialog.notify(`Falha ao ${action} ${c.name}: ${(err as Error).message}`, 'error');
+      dialog.notify(`Falha ao ${action} ${c.name}: ${apiErrorMessage(err, 'a API não respondeu')}`, 'error');
     } finally {
       setActionBusy(prev => ({ ...prev, [c.docker_id]: false }));
     }

@@ -144,10 +144,14 @@ func HashPassword(plain string) (string, error) {
 	return string(hash), err
 }
 
+func identificadorInvalido(identificador string) bool {
+	return strings.ContainsRune(identificador, 0)
+}
+
 func ContaDoLogin(identificador string) string {
 	identificador = strings.ToLower(strings.TrimSpace(identificador))
 
-	if database.DB == nil {
+	if database.DB == nil || identificadorInvalido(identificador) {
 		return identificador
 	}
 
@@ -163,6 +167,10 @@ func ContaDoLogin(identificador string) string {
 
 func Login(username, password string) (Session, error) {
 	identificador := strings.ToLower(strings.TrimSpace(username))
+	if identificadorInvalido(identificador) {
+		_ = bcrypt.CompareHashAndPassword([]byte(dummyHash), []byte(password))
+		return Session{}, ErrInvalidCredentials
+	}
 
 	var user database.User
 	err := database.DB.

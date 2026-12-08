@@ -42,6 +42,7 @@ func LoadConfig(addr string) (Config, error) {
 			config.Duracao("LOGIN_RATE_WINDOW", defaultLoginWindow),
 			config.Inteiro("LOGIN_RATE_MAX_IP", defaultLoginMaxPerIP),
 			config.Inteiro("LOGIN_RATE_MAX_USER", defaultLoginMaxPerUser),
+			tetoDeChavesDoLimitador(),
 		),
 	}
 

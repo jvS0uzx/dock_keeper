@@ -9,6 +9,7 @@ import { DialogContext, type DialogApi } from './ui/dialog-context';
 import { SessionContext, type SessionState } from './ui/session-context';
 import { SiteScopeContext, type SiteScopeState } from './ui/site-scope-context';
 import { podeOperarNaUnidade } from '../lib/session';
+import { erroDaApi } from '../test/erroDaApi';
 
 const base = {
   id: 1,
@@ -185,7 +186,7 @@ describe('reconhecer e resolver só para quem opera', () => {
 
   it('mostra o erro do backend quando ele recusa', async () => {
     const usuario = semEspera();
-    api.ackAlert.mockRejectedValue(new Error('{"error":"reconhecer alerta exige papel de operador"}'));
+    api.ackAlert.mockRejectedValue(erroDaApi('reconhecer alerta exige papel de operador'));
     renderizar(<AlertsView />);
     await usuario.click((await itemDe(base.text)).getByRole('button', { name: 'Reconhecer' }));
     await vi.waitFor(() =>

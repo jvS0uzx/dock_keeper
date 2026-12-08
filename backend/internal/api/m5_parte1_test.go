@@ -295,7 +295,7 @@ func TestEmailEmUsoComBancoForaDevolveErro(t *testing.T) {
 	setupAuditAPI(t)
 
 	comBancoFechado(t, func() {
-		emUso, err := emailEmUso("alguem@exemplo.com", 0)
+		emUso, err := emailEmUso(database.DB, "alguem@exemplo.com", 0)
 		if err == nil {
 			t.Errorf("emailEmUso com o banco fora devolveu (%t, nil); sem erro o cadastro segue como se o e-mail estivesse livre", emUso)
 		}
@@ -306,7 +306,7 @@ func TestContagemDeDashboardsComBancoForaDevolveErro(t *testing.T) {
 	setupAuditAPI(t)
 
 	comBancoFechado(t, func() {
-		total, err := dashboardsDoDono(1)
+		total, err := dashboardsDoDono(database.DB, 1)
 		if err == nil {
 			t.Errorf("dashboardsDoDono com o banco fora devolveu (%d, nil); sem erro o teto de 20 não é aplicado", total)
 		}

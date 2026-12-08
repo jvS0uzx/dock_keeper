@@ -12,10 +12,13 @@ func TestContainerParadoSaiComAlvoDeContainer(t *testing.T) {
 	capturarResolvidos(t)
 	v := newVigiaDeContainers(alvoDeGatilho())
 
-	v.observe(
-		[]DockerPSPayload{{DockerID: "abc123def456", Name: "api", State: "exited"}},
-		nil,
-	)
+	for range amostrasParaEstabilizar {
+		v.observe(
+			[]DockerPSPayload{{DockerID: "abc123def456", Name: "api", State: "exited"}},
+			nil,
+			true,
+		)
+	}
 
 	got := avisos()
 	if len(got) != 1 {

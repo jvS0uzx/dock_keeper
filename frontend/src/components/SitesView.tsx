@@ -2,7 +2,7 @@ import LoadNotice from './ui/LoadNotice';
 import { useLoadStatus } from './ui/load-status';
 import { useState, useEffect, useCallback, type FormEvent } from 'react';
 import { Trash2, Plus, MonitorSmartphone, Network } from 'lucide-react';
-import { api, type Site, type ServerLiveStat, type NetworkHostView } from '../lib/api';
+import { api, apiErrorMessage, type Site, type ServerLiveStat, type NetworkHostView } from '../lib/api';
 import { useDialog } from './ui/dialog-context';
 import { useRole } from './ui/session-context';
 import { useSiteScope } from './ui/site-scope-context';
@@ -51,7 +51,7 @@ const SitesView = () => {
       reloadSites();
       dialog.notify(`Unidade "${form.name}" criada.`, 'success');
     } catch (err) {
-      dialog.notify((err as Error).message || 'Falha ao criar a unidade.', 'error');
+      dialog.notify(apiErrorMessage(err, 'Falha ao criar a unidade.'), 'error');
     }
   };
 
@@ -68,7 +68,7 @@ const SitesView = () => {
       load();
       reloadSites();
     } catch (err) {
-      dialog.notify((err as Error).message || 'Falha ao remover a unidade.', 'error');
+      dialog.notify(apiErrorMessage(err, 'Falha ao remover a unidade.'), 'error');
     }
   };
 

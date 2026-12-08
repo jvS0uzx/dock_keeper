@@ -10,7 +10,9 @@ import (
 	"github.com/jvS0uzx/dock_keeper/internal/safego"
 )
 
-var trendRetention = RetentionDays("TREND_RETENTION_DAYS", DefaultTrendRetentionDays)
+func retencaoDeTendencia() time.Duration {
+	return RetentionDays("TREND_RETENTION_DAYS", DefaultTrendRetentionDays)
+}
 
 const trendRollupWindow = 3 * time.Hour
 
@@ -109,7 +111,7 @@ func rollupTrends(since *time.Time) {
 }
 
 func pruneTrends() {
-	cutoff := time.Now().UTC().Add(-trendRetention)
+	cutoff := time.Now().UTC().Add(-retencaoDeTendencia())
 	res := DB.Where("bucket < ?", cutoff).Delete(&MetricServerTrend{})
 	if res.Error != nil {
 		log.Printf("[Trends] erro ao podar: %v", res.Error)

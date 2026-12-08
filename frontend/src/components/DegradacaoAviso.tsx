@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { AlertTriangle, EyeOff } from 'lucide-react';
 
-import { api, apiErrorMessage, type Readiness } from '../lib/api';
+import { PRONTIDAO_MUDOU, api, apiErrorMessage, type Readiness } from '../lib/api';
 import { POLL } from '../lib/polling';
 
 
@@ -26,25 +26,34 @@ const DegradacaoAviso = ({ irParaAlertas }: Props) => {
 
   useEffect(() => {
     let vivo = true;
+    let rodada = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const agendar = (ms: number) => {
+      clearTimeout(timer);
+      timer = setTimeout(ler, ms);
+    };
     const ler = async () => {
+      const minha = ++rodada;
+      clearTimeout(timer);
       try {
         const atual = await api.readiness();
-        if (vivo) {
-          setEstado(atual);
-          setErro(null);
-        }
+        if (!vivo || minha !== rodada) return;
+        setEstado(atual);
+        setErro(null);
+        agendar((atual.degradado ?? []).length > 0 ? POLL.saudeDegradada : POLL.saudeDoPainel);
       } catch (err) {
-        if (vivo) {
-          setEstado(null);
-          setErro(apiErrorMessage(err, 'a rota de prontidão não respondeu'));
-        }
+        if (!vivo || minha !== rodada) return;
+        setEstado(null);
+        setErro(apiErrorMessage(err, 'a rota de prontidão não respondeu'));
+        agendar(POLL.saudeDoPainel);
       }
     };
     ler();
-    const timer = setInterval(ler, POLL.saudeDoPainel);
+    window.addEventListener(PRONTIDAO_MUDOU, ler);
     return () => {
       vivo = false;
-      clearInterval(timer);
+      clearTimeout(timer);
+      window.removeEventListener(PRONTIDAO_MUDOU, ler);
     };
   }, []);
 

@@ -25,6 +25,7 @@ const (
 	defaultLBMinRequests       = 20
 	amostrasParaEstabilizar    = 3
 	crescimentosParaLoop       = 2
+	toleranciaSemSaude         = 3 * time.Minute
 )
 
 var (
@@ -113,24 +114,30 @@ func nginxDeVolta(t Target) {
 }
 
 type vigiaDeContainers struct {
-	t            Target
-	caidos       *incidentes
-	reinicios    map[string]int
-	crescimentos map[string]int
-	emLoop       map[string]bool
-	estaveis     map[string]int
-	criados      map[string]int
+	t              Target
+	caidos         *incidentes
+	reinicios      map[string]int
+	crescimentos   map[string]int
+	emLoop         map[string]bool
+	estaveis       map[string]int
+	criados        map[string]int
+	foraDeExecucao map[string]int
+	semSaudeDesde  map[string]time.Time
+	agora          func() time.Time
 }
 
 func newVigiaDeContainers(t Target) *vigiaDeContainers {
 	return &vigiaDeContainers{
-		t:            t,
-		caidos:       novosIncidentes(t, "container_down"),
-		reinicios:    map[string]int{},
-		crescimentos: map[string]int{},
-		emLoop:       map[string]bool{},
-		estaveis:     map[string]int{},
-		criados:      map[string]int{},
+		t:              t,
+		caidos:         novosIncidentes(t, "container_down"),
+		reinicios:      map[string]int{},
+		crescimentos:   map[string]int{},
+		emLoop:         map[string]bool{},
+		estaveis:       map[string]int{},
+		criados:        map[string]int{},
+		foraDeExecucao: map[string]int{},
+		semSaudeDesde:  map[string]time.Time{},
+		agora:          time.Now,
 	}
 }
 
@@ -160,11 +167,23 @@ func (v *vigiaDeContainers) registrarReinicios(c DockerPSPayload, insp DockerIns
 	return false
 }
 
-func (v *vigiaDeContainers) observe(ps []DockerPSPayload, inspecao []DockerInspectPayload) {
+func jobConcluido(insp DockerInspectPayload, inspecionado bool) bool {
+	if !inspecionado || insp.ExitCode == nil || *insp.ExitCode != 0 {
+		return false
+	}
+	return insp.RestartPolicy == "" || insp.RestartPolicy == "no"
+}
+
+func (v *vigiaDeContainers) observe(ps []DockerPSPayload, inspecao []DockerInspectPayload, dockerOK bool) {
+	if !dockerOK {
+		return
+	}
+
 	porID := make(map[string]DockerInspectPayload, len(inspecao))
 	for _, in := range inspecao {
 		porID[in.DockerID] = in
 	}
+	agora := v.agora()
 
 	for _, c := range ps {
 		insp, inspecionado := porID[c.DockerID]
@@ -172,42 +191,61 @@ func (v *vigiaDeContainers) observe(ps []DockerPSPayload, inspecao []DockerInspe
 		if c.State != "created" {
 			delete(v.criados, c.DockerID)
 		}
+		if c.State != "running" || !inspecionado || insp.Health != "unhealthy" {
+			delete(v.semSaudeDesde, c.Name)
+		}
+		if c.State == "running" {
+			delete(v.foraDeExecucao, c.Name)
+		}
 
-		switch c.State {
-		case "":
-		case "created":
+		switch {
+		case c.State == "":
+		case c.State == "created":
 			v.criados[c.DockerID]++
 			if v.criados[c.DockerID] >= amostrasParaEstabilizar {
 				v.caidos.abrir(c.Name, alvoDoContainer(c), "high", fmt.Sprintf("[ALERTA] Container %s está %s em %s", c.Name, c.State, v.t.Host))
 			}
-		case "running":
-			switch {
-			case v.emLoop[c.DockerID]:
-				v.caidos.abrir(c.Name, alvoDoContainer(c), "high", fmt.Sprintf(
-					"[ALERTA] Container %s está reiniciando em ciclo em %s (%d reinícios acumulados)",
-					c.Name, v.t.Host, v.reinicios[c.DockerID]))
-			case cresceu && insp.OOMKilled != nil && *insp.OOMKilled:
-				v.caidos.abrir(c.Name, alvoDoContainer(c), "high", fmt.Sprintf(
-					"[ALERTA] Container %s foi morto por falta de memória em %s", c.Name, v.t.Host))
-			case inspecionado && insp.Health == "unhealthy":
-				v.caidos.abrir(c.Name, alvoDoContainer(c), "high", fmt.Sprintf(
-					"[ALERTA] Container %s está rodando com healthcheck unhealthy em %s", c.Name, v.t.Host))
-			default:
-				v.caidos.fechar(c.Name, alvoDoContainer(c), fmt.Sprintf("[INFO] Recuperado - Container %s voltou a rodar em %s", c.Name, v.t.Host))
-			}
+		case c.State == "running":
+			v.observarEmExecucao(c, insp, inspecionado, cresceu, agora)
+		case c.State == "exited" && jobConcluido(insp, inspecionado):
+			delete(v.foraDeExecucao, c.Name)
+			v.caidos.fechar(c.Name, alvoDoContainer(c), fmt.Sprintf("[INFO] Recuperado - Container %s terminou com sucesso em %s", c.Name, v.t.Host))
 		default:
-			v.caidos.abrir(c.Name, alvoDoContainer(c), "high", fmt.Sprintf("[ALERTA] Container %s está %s em %s", c.Name, c.State, v.t.Host))
+			v.foraDeExecucao[c.Name]++
+			if v.foraDeExecucao[c.Name] >= amostrasParaEstabilizar {
+				v.caidos.abrir(c.Name, alvoDoContainer(c), "high", fmt.Sprintf("[ALERTA] Container %s está %s em %s", c.Name, c.State, v.t.Host))
+			}
 		}
 	}
 
 	v.esquecerRemovidos(ps)
 }
 
-func (v *vigiaDeContainers) esquecerRemovidos(ps []DockerPSPayload) {
-	if len(ps) == 0 {
-		return
+func (v *vigiaDeContainers) observarEmExecucao(c DockerPSPayload, insp DockerInspectPayload, inspecionado, cresceu bool, agora time.Time) {
+	switch {
+	case v.emLoop[c.DockerID]:
+		v.caidos.abrir(c.Name, alvoDoContainer(c), "high", fmt.Sprintf(
+			"[ALERTA] Container %s está reiniciando em ciclo em %s (%d reinícios acumulados)",
+			c.Name, v.t.Host, v.reinicios[c.DockerID]))
+	case cresceu && insp.OOMKilled != nil && *insp.OOMKilled:
+		v.caidos.abrir(c.Name, alvoDoContainer(c), "high", fmt.Sprintf(
+			"[ALERTA] Container %s foi morto por falta de memória em %s", c.Name, v.t.Host))
+	case inspecionado && insp.Health == "unhealthy":
+		desde, visto := v.semSaudeDesde[c.Name]
+		if !visto {
+			desde = agora
+			v.semSaudeDesde[c.Name] = agora
+		}
+		if agora.Sub(desde) >= toleranciaSemSaude {
+			v.caidos.abrir(c.Name, alvoDoContainer(c), "high", fmt.Sprintf(
+				"[ALERTA] Container %s está rodando com healthcheck unhealthy em %s", c.Name, v.t.Host))
+		}
+	default:
+		v.caidos.fechar(c.Name, alvoDoContainer(c), fmt.Sprintf("[INFO] Recuperado - Container %s voltou a rodar em %s", c.Name, v.t.Host))
 	}
+}
 
+func (v *vigiaDeContainers) esquecerRemovidos(ps []DockerPSPayload) {
 	nomes := make(map[string]bool, len(ps))
 	ids := make(map[string]bool, len(ps))
 	for _, c := range ps {
@@ -233,6 +271,16 @@ func (v *vigiaDeContainers) esquecerRemovidos(ps []DockerPSPayload) {
 	for id := range v.emLoop {
 		if !ids[id] {
 			delete(v.emLoop, id)
+		}
+	}
+	for nome := range v.foraDeExecucao {
+		if !nomes[nome] {
+			delete(v.foraDeExecucao, nome)
+		}
+	}
+	for nome := range v.semSaudeDesde {
+		if !nomes[nome] {
+			delete(v.semSaudeDesde, nome)
 		}
 	}
 }

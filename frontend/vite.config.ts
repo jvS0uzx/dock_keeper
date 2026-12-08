@@ -6,10 +6,12 @@ const pacote = JSON.parse(
   readFileSync(new URL('./package.json', import.meta.url), 'utf8'),
 ) as { version: string }
 
+const versaoDoDeploy = process.env.VERSAO?.trim()
+
 export default defineConfig({
   plugins: [react()],
   define: {
-    __APP_VERSION__: JSON.stringify(pacote.version),
+    __APP_VERSION__: JSON.stringify(versaoDoDeploy || pacote.version),
   },
   test: {
     environment: 'jsdom',

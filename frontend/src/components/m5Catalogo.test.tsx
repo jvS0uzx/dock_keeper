@@ -4,6 +4,7 @@ import { render, screen } from '@testing-library/react';
 import { CATALOGO } from '../test/catalogo';
 import { carregarCatalogo, esquecerCatalogo } from '../lib/catalogo';
 import { useCatalogo } from './ui/useCatalogo';
+import { erroDaApi } from '../test/erroDaApi';
 
 const api = vi.hoisted(() => ({ metricsCatalog: vi.fn() }));
 
@@ -50,7 +51,7 @@ describe('catálogo de métricas', () => {
   });
 
   it('falha aparece na tela, não vira lista vazia calada, e a próxima tentativa pede de novo', async () => {
-    api.metricsCatalog.mockRejectedValueOnce(new Error(JSON.stringify({ error: 'catálogo fora do ar' })));
+    api.metricsCatalog.mockRejectedValueOnce(erroDaApi('catálogo fora do ar'));
     render(<Tela />);
     expect((await screen.findByRole('alert')).textContent).toBe('catálogo fora do ar');
     expect(screen.getByText('net_rx')).toBeTruthy();

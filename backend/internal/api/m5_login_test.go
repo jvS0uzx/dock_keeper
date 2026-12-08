@@ -32,7 +32,7 @@ func TestLimitadorContaUsernameEEmailComoAMesmaConta(t *testing.T) {
 	}
 
 	cfg := testConfig()
-	cfg.logins = newLoginLimiter(15*time.Minute, 100, 4)
+	cfg.logins = newLoginLimiter(15*time.Minute, 100, 4, defaultLoginMaxKeys)
 
 	for range 2 {
 		tentarLogin(cfg, "b1-conta", "errada")

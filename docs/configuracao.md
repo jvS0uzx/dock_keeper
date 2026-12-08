@@ -200,9 +200,9 @@ ciclo seguinte.
 | `NGINX_PROBE_INTERVAL` | `15m` | Intervalo entre sondagens do Nginx em cada VPS, que classificam `nginx_estado` e reconciliam os upstreams. Formato `time.ParseDuration` |
 | `POSTGRES_PROBE_INTERVAL` | `15m` | Intervalo entre sondagens de PostgreSQL em cada servidor alcançado por SSH: descobre instâncias no host e em container, papel via `pg_is_in_recovery()`, e a lista de bases com tamanho. Formato `time.ParseDuration` |
 | `MYSQL_PROBE_INTERVAL` | `15m` | Intervalo entre sondagens de MySQL e MariaDB em cada servidor com a sonda de bancos ligada: descobre instâncias no host e em container, papel via `SHOW REPLICA STATUS` (ou `SHOW SLAVE STATUS`), e a lista de bases com tamanho, encoding e conexões. Formato `time.ParseDuration` |
-| `MALHA_ELEICAO_INTERVAL` | `5m` | Intervalo entre eleições do balanceador principal por tráfego somado |
-| `MALHA_MARGEM_TROCA_PCT` | `20` | Margem percentual que o candidato precisa ter sobre o atual para a troca ser considerada |
-| `MALHA_CICLOS_TROCA` | `3` | Ciclos seguidos com a margem satisfeita antes de a troca acontecer. É a histerese que evita o papel oscilar a cada pico |
+| `MALHA_ELEICAO_INTERVAL` | `1m` | Intervalo entre eleições do balanceador principal por tráfego somado |
+| `MALHA_MARGEM_TROCA_PCT` | `25` | Margem percentual que o candidato precisa ter sobre o atual para a troca ser considerada |
+| `MALHA_CICLOS_TROCA` | `2` | Ciclos seguidos com a margem satisfeita antes de a troca acontecer. É a histerese que evita o papel oscilar a cada pico |
 
 A sonda de PostgreSQL roda em **todo servidor alcançado por SSH** que esteja com
 a sonda de bancos ligada — o padrão —, e é somente leitura: descobre porta por `ss` ou `netstat` e container por `docker ps`, e só

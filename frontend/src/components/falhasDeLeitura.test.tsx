@@ -19,9 +19,10 @@ import { SessionContext, type SessionState } from './ui/session-context';
 import { SiteScopeContext, type SiteScopeState } from './ui/site-scope-context';
 import { DialogContext, type DialogApi } from './ui/dialog-context';
 import { NavigationContext } from './ui/navigation-context';
+import { erroDaApi } from '../test/erroDaApi';
 
 const { falha } = vi.hoisted(() => ({
-  falha: () => Promise.reject(new Error(JSON.stringify({ error: 'painel fora do ar' }))),
+  falha: () => Promise.reject(erroDaApi('painel fora do ar')),
 }));
 
 vi.mock('../lib/api', async (importOriginal) => ({

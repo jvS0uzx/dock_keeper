@@ -186,7 +186,7 @@ const FloorPlanView = () => {
       setSiteId(String(site.id));
       dialog.notify(`Unidade "${site.name}" criada. Agora envie a planta de um andar.`, 'success');
     } catch (err) {
-      dialog.notify((err as Error).message || 'Falha ao criar a unidade.', 'error');
+      dialog.notify(apiErrorMessage(err, 'Falha ao criar a unidade.'), 'error');
     }
   };
 
@@ -221,7 +221,7 @@ const FloorPlanView = () => {
       setMode('edit');
       dialog.notify('Planta enviada. Arraste as máquinas da lista para o lugar delas.', 'success');
     } catch (err) {
-      dialog.notify((err as Error).message || 'Falha ao enviar a planta.', 'error');
+      dialog.notify(apiErrorMessage(err, 'Falha ao enviar a planta.'), 'error');
     } finally {
       if (fileRef.current) fileRef.current.value = '';
     }
@@ -243,7 +243,7 @@ const FloorPlanView = () => {
       setPins([]);
       await loadPlans();
     } catch (err) {
-      dialog.notify((err as Error).message || 'Falha ao remover a planta.', 'error');
+      dialog.notify(apiErrorMessage(err, 'Falha ao remover a planta.'), 'error');
     }
   };
 
@@ -333,7 +333,7 @@ const FloorPlanView = () => {
       setDirty(false);
       dialog.notify('Posições gravadas.', 'success');
     } catch (err) {
-      dialog.notify((err as Error).message || 'Falha ao gravar as posições.', 'error');
+      dialog.notify(apiErrorMessage(err, 'Falha ao gravar as posições.'), 'error');
     }
   };
 

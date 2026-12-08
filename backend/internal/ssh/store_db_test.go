@@ -81,7 +81,7 @@ func TestStoreContainerMetricsCriaUmaVezEReusaOCache(t *testing.T) {
 		Stats: []DockerStatsPayload{{DockerID: "zzd1", CPUPercent: "1.5%", MemUsage: "10MiB / 20MiB"}},
 	}
 
-	cache := make(map[string]string)
+	cache := make(map[string]containerConhecido)
 	storeContainerMetrics(alvo, payload, cache)
 	storeContainerMetrics(alvo, payload, cache)
 
@@ -161,7 +161,7 @@ func TestAmostraComCincoContainersFazUmInsert(t *testing.T) {
 		payload.PS = append(payload.PS, DockerPSPayload{DockerID: id, Name: id, State: "running", Status: "Up"})
 		payload.Stats = append(payload.Stats, DockerStatsPayload{DockerID: id, CPUPercent: "1.00%", MemUsage: "1MiB / 1GiB"})
 	}
-	storeContainerMetrics(alvo, payload, map[string]string{})
+	storeContainerMetrics(alvo, payload, map[string]containerConhecido{})
 
 	var linhas, transacoes int64
 	err := database.DB.Raw(`

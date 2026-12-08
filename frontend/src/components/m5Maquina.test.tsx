@@ -6,6 +6,7 @@ import MachineAdminPanel from './MachineAdminPanel';
 import { DialogContext, type DialogApi } from './ui/dialog-context';
 import { SessionContext, type SessionState } from './ui/session-context';
 import type { ServerLiveStat } from '../lib/api';
+import { erroDaApi } from '../test/erroDaApi';
 
 const api = vi.hoisted(() => ({
   servers: vi.fn(),
@@ -47,7 +48,7 @@ const cadastro = {
   absence_alert: false,
 };
 
-const falha = (mensagem: string) => new Error(JSON.stringify({ error: mensagem }));
+const falha = (mensagem: string) => erroDaApi(mensagem);
 
 const renderizar = (maquina: ServerLiveStat, sessao = adminGlobal) =>
   render(

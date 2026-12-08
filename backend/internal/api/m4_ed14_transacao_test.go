@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"strconv"
 	"strings"
 	"testing"
@@ -36,7 +37,7 @@ func TestCriacaoDeUsuarioEAtomica(t *testing.T) {
 	user := database.User{Username: nome, PasswordHash: "hash-de-teste", Role: auth.RoleViewer, Active: true}
 	acessos := []database.UserSiteAccess{{Role: strings.Repeat("papel-comprido", 4)}}
 
-	if err := criarUsuarioComAcessos(&user, acessos); err == nil {
+	if err := criarUsuarioComAcessos(context.Background(), &user, acessos); err == nil {
 		t.Fatal("gravar um acesso inválido deveria falhar")
 	}
 
@@ -69,7 +70,7 @@ func TestRemocaoDeUsuarioEAtomica(t *testing.T) {
 	}
 
 	comTabelaRenomeada(t, "dashboards", func() {
-		if err := removerUsuario(user); err == nil {
+		if err := removerUsuario(context.Background(), user); err == nil {
 			t.Fatal("remover dashboards deveria falhar com a tabela fora do lugar")
 		}
 	})

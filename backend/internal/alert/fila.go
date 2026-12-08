@@ -139,14 +139,32 @@ func Enqueue(e Entrada) bool {
 	alerta.ServerID, alerta.SiteID, alerta.RuleID = e.ServerID, e.SiteID, e.RuleID
 	alerta.CreatedAt, alerta.LastSeenAt = now, &now
 	alerta.Delivery, alerta.NextAttemptAt = database.AlertDeliveryPendente, &proxima
+
+	inserido := false
 	err = database.DB.Transaction(func(tx *gorm.DB) error {
-		if err := tx.Create(&alerta).Error; err != nil {
+		velhos := tx.Where("key = ? AND COALESCE(last_seen_at, created_at) < ?", e.Key, now.Add(-janelaDeRetomada()))
+		if err := substituirAntigos(velhos).Error; err != nil {
 			return err
 		}
-		return substituirAntigos(tx.Where("key = ? AND id <> ?", e.Key, alerta.ID)).Error
+		res := tx.Clauses(clause.OnConflict{
+			Columns:     []clause.Column{{Name: "key"}},
+			TargetWhere: clause.Where{Exprs: []clause.Expression{clause.Expr{SQL: "status <> '" + database.AlertStatusResolved + "'"}}},
+			DoNothing:   true,
+		}).Create(&alerta)
+		if res.Error != nil {
+			return res.Error
+		}
+		if res.RowsAffected > 0 {
+			inserido = true
+			return nil
+		}
+		return tx.Where("key = ? AND status <> ?", e.Key, database.AlertStatusResolved).Take(&incidente).Error
 	})
 	if err != nil {
 		return descartar(e, err)
+	}
+	if !inserido {
+		return renotificar(incidente, e, now)
 	}
 
 	observabilidade.AlertasEnfileirados.Add(1)
@@ -291,19 +309,6 @@ func substituirAntigos(consulta *gorm.DB) *gorm.DB {
 		})
 }
 
-func fecharDuplicados() {
-	res := substituirAntigos(database.DB.Where(
-		"id < (SELECT MAX(b.id) FROM alerts b WHERE b.key = alerts.key AND b.status <> ?)",
-		database.AlertStatusResolved))
-	if res.Error != nil {
-		log.Printf("[Alert] erro ao fechar alertas duplicados: %v", res.Error)
-		return
-	}
-	if res.RowsAffected > 0 {
-		log.Printf("[Alert] %d alerta(s) duplicado(s) fechado(s): cada chave ficou só com a linha aberta mais recente", res.RowsAffected)
-	}
-}
-
 func ChavesAbertas(prefixo string) []string {
 	if database.DB == nil {
 		return nil
@@ -322,9 +327,6 @@ func ChavesAbertas(prefixo string) []string {
 
 func StartDispatcher(ctx context.Context) <-chan struct{} {
 	return safego.Run(ctx, "alert:despacho", func(ctx context.Context) {
-		if database.DB != nil {
-			fecharDuplicados()
-		}
 		ticker := time.NewTicker(despachoIntervalo)
 		defer ticker.Stop()
 		for {
@@ -436,8 +438,7 @@ func dispensarResolvidos() {
 }
 
 func retomarPresos(now time.Time) {
-	saude := Status()
-	if saude.Estado == EstadoDesligado {
+	if len(canaisAtivos()) == 0 {
 		return
 	}
 
@@ -451,6 +452,14 @@ func retomarPresos(now time.Time) {
 		log.Printf("[Alert] canal de volta: %d alerta(s) preso(s) voltaram para a fila", n)
 	}
 
+	vencidos := idsDeAlertas(database.DB.Model(&database.Alert{}).
+		Where("delivery = ? AND status <> ? AND COALESCE(last_seen_at, created_at) < ?",
+			database.AlertDeliverySemCanal, database.AlertStatusResolved, corte))
+	if n := dispensarSemCanal(database.DB, vencidos, now); n > 0 {
+		log.Printf("[Alert] canal de volta: %d alerta(s) preso(s) fora da janela de retomada dispensado(s)", n)
+	}
+
+	saude := Status()
 	if saude.Estado != EstadoOK || saude.VerificadoEm == nil {
 		return
 	}
@@ -462,19 +471,103 @@ func retomarPresos(now time.Time) {
 	}
 }
 
-func registerSemCanal(alerta database.Alert, now time.Time) {
-	err := database.DB.Model(&database.Alert{}).Where("id = ?", alerta.ID).
+func dispensarSemCanal(tx *gorm.DB, ids []uint, now time.Time) int64 {
+	if len(ids) == 0 {
+		return 0
+	}
+	res := tx.Model(&database.Alert{}).
+		Where("id IN ? AND delivery = ?", ids, database.AlertDeliverySemCanal).
+		Updates(map[string]any{"delivery": database.AlertDeliveryDispensado, "next_attempt_at": nil})
+	if res.Error != nil {
+		log.Printf("[Alert] erro ao dispensar alertas presos sem canal: %v", res.Error)
+		return 0
+	}
+	err := tx.Model(&database.AlertDelivery{}).
+		Where("alert_id IN ? AND status = ?", ids, database.AlertDeliverySemCanal).
 		Updates(map[string]any{
-			"delivery":        database.AlertDeliverySemCanal,
-			"last_attempt_at": now,
+			"status":          database.AlertDeliveryDispensado,
 			"next_attempt_at": nil,
-			"last_error":      ErrSemCanal.Error(),
+			"updated_at":      now,
 		}).Error
+	if err != nil {
+		log.Printf("[Alert] erro ao dispensar a entrega por canal sem canal: %v", err)
+	}
+	observabilidade.AlertasSemCanal.Add(-res.RowsAffected)
+	return res.RowsAffected
+}
+
+func Reconhecer(ctx context.Context, id uint, por uint, em time.Time) (database.Alert, error) {
+	var alerta database.Alert
+	if database.DB == nil {
+		return alerta, database.ErrBancoIndisponivel
+	}
+	db := database.DB.WithContext(ctx)
+	em = em.UTC()
+	dispensados := int64(0)
+	err := db.Transaction(func(tx *gorm.DB) error {
+		if err := tx.Clauses(clause.Locking{Strength: "UPDATE"}).First(&alerta, id).Error; err != nil {
+			return err
+		}
+		mudanca := map[string]any{"status": database.AlertStatusAcked, "acked_at": em, "acked_by": por}
+		if err := tx.Model(&database.Alert{}).Where("id = ? AND status <> ?", id, database.AlertStatusResolved).Updates(mudanca).Error; err != nil {
+			return err
+		}
+		if alerta.Delivery != database.AlertDeliverySemCanal {
+			return nil
+		}
+		res := tx.Model(&database.Alert{}).Where("id = ? AND delivery = ?", id, database.AlertDeliverySemCanal).
+			Updates(map[string]any{"delivery": database.AlertDeliveryDispensado, "next_attempt_at": nil})
+		if res.Error != nil {
+			return res.Error
+		}
+		dispensados = res.RowsAffected
+		return tx.Model(&database.AlertDelivery{}).
+			Where("alert_id = ? AND status = ?", id, database.AlertDeliverySemCanal).
+			Updates(map[string]any{
+				"status":          database.AlertDeliveryDispensado,
+				"next_attempt_at": nil,
+				"updated_at":      em,
+			}).Error
+	})
+	if err != nil {
+		return database.Alert{}, err
+	}
+	observabilidade.AlertasSemCanal.Add(-dispensados)
+	if err := db.First(&alerta, id).Error; err != nil {
+		return database.Alert{}, err
+	}
+	return alerta, nil
+}
+
+func registerSemCanal(alerta database.Alert, now time.Time) {
+	var destino string
+	err := database.DB.Transaction(func(tx *gorm.DB) error {
+		err := tx.Raw(`UPDATE alerts
+			   SET delivery = CASE WHEN status = ? THEN ? ELSE ? END,
+			       last_attempt_at = ?, next_attempt_at = NULL, last_error = ?
+			 WHERE id = ?
+			RETURNING delivery`,
+			database.AlertStatusAcked, database.AlertDeliveryDispensado, database.AlertDeliverySemCanal,
+			now, ErrSemCanal.Error(), alerta.ID).Scan(&destino).Error
+		if err != nil || destino != database.AlertDeliveryDispensado {
+			return err
+		}
+		return tx.Model(&database.AlertDelivery{}).
+			Where("alert_id = ? AND status IN ?", alerta.ID,
+				[]string{database.AlertDeliveryPendente, database.AlertDeliverySemCanal}).
+			Updates(map[string]any{
+				"status":          database.AlertDeliveryDispensado,
+				"next_attempt_at": nil,
+				"updated_at":      now,
+			}).Error
+	})
 	if err != nil {
 		log.Printf("[Alert] erro ao marcar alerta %d como sem canal: %v", alerta.ID, err)
 		return
 	}
-	observabilidade.AlertasSemCanal.Add(1)
+	if destino == database.AlertDeliverySemCanal {
+		observabilidade.AlertasSemCanal.Add(1)
+	}
 }
 
 func claimBatch(now time.Time) []database.Alert {

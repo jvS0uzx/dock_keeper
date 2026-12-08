@@ -26,7 +26,14 @@ import {
 import { hasGlobalAdmin } from '../lib/panels';
 import { useDialog } from './ui/dialog-context';
 import { useSession } from './ui/session-context';
-import { formatBytes, formatGB, formatPercent } from '../lib/format';
+import {
+  formatBytes,
+  formatDateTime,
+  formatGB,
+  formatPercent,
+  marcasDoEixoDeTempo,
+  rotuloDeTempo,
+} from '../lib/format';
 import { mediaDefinida, percentualDeUso } from '../lib/agregado';
 import {
   arestasDaMalha,
@@ -221,7 +228,7 @@ const LoadBalancerFlow = ({
   const opcoesDeServidor: SelectOption[] = cadastro.map((s) => ({ value: s.id, label: s.name }));
 
   const arestasDaTopologia = useMemo(
-    () => arestasDaMalha(topologia, servers, stats),
+    () => arestasDaMalha(topologia, servers, stats, LB_IP),
     [topologia, servers, stats],
   );
 
@@ -779,7 +786,7 @@ const RANGE_OPTIONS: { value: HistoryRange; label: string }[] = [
 ];
 
 interface DiskPoint {
-  time: string;
+  t: number;
   value: number;
 }
 
@@ -850,7 +857,7 @@ export default function Dashboard() {
       api.history(selectedServerId, 'disk', historyRange, controller.signal)
         .then((points) =>
           setDiskHistory(points.map((p) => ({
-            time: new Date(p.ts).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }),
+            t: new Date(p.ts).getTime(),
             value: Number(p.value.toFixed(1)),
           }))),
         )
@@ -890,6 +897,11 @@ export default function Dashboard() {
   const diskUsed = onlineServers.reduce((acc, s) => acc + s.disk_used, 0);
   const diskTotal = onlineServers.reduce((acc, s) => acc + s.disk_total, 0);
   const diskPercent = percentualDeUso(diskUsed, diskTotal);
+
+  const inicioDoDisco = diskHistory[0]?.t ?? 0;
+  const fimDoDisco = diskHistory[diskHistory.length - 1]?.t ?? 0;
+  const rotuloDoDisco = rotuloDeTempo(fimDoDisco - inicioDoDisco);
+  const marcasDoDisco = marcasDoEixoDeTempo(inicioDoDisco, fimDoDisco);
 
   const isUp = onlineServers.length > 0;
   const offlineCount = scopedServers.length - onlineServers.length;
@@ -1053,7 +1065,12 @@ export default function Dashboard() {
                         </defs>
                         <CartesianGrid strokeDasharray="3 3" stroke="var(--color-line)" strokeOpacity={0.5} vertical={false} />
                         <XAxis
-                          dataKey="time"
+                          dataKey="t"
+                          type="number"
+                          scale="time"
+                          domain={['dataMin', 'dataMax']}
+                          tickFormatter={rotuloDoDisco}
+                          {...(marcasDoDisco ? { ticks: marcasDoDisco, interval: 0 } : {})}
                           tick={{ fill: 'var(--color-text-faint)', fontSize: 11 }}
                           tickLine={false}
                           axisLine={false}
@@ -1076,6 +1093,7 @@ export default function Dashboard() {
                           }}
                           labelStyle={{ color: 'var(--color-text-mut)' }}
                           itemStyle={{ color: 'var(--color-text-hi)' }}
+                          labelFormatter={(ms) => formatDateTime(new Date(Number(ms)).toISOString())}
                           formatter={(value) => [`${value}%`, 'Disco']}
                         />
                         <Area

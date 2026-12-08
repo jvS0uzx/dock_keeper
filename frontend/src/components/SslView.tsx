@@ -167,7 +167,7 @@ const SslView = () => {
       scheduleRefetch(RECHECK_SETTLE_MS);
       await loadDiscovered();
     } catch (e) {
-      dialog.notify((e as Error).message || 'Falha ao importar os domínios.', 'error');
+      dialog.notify(apiErrorMessage(e, 'Falha ao importar os domínios.'), 'error');
     } finally {
       setImporting(false);
     }

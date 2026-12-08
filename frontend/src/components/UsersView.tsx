@@ -2,7 +2,7 @@ import LoadNotice from './ui/LoadNotice';
 import { useLoadStatus } from './ui/load-status';
 import { useState, useEffect, useCallback, type FormEvent } from 'react';
 import { Trash2, Plus, KeyRound, Globe, X, ShieldOff } from 'lucide-react';
-import { api, type Site, type UserRecord } from '../lib/api';
+import { api, apiErrorMessage, type Site, type UserRecord } from '../lib/api';
 import { ROLE_LABELS, type Role, type SiteAccess } from '../lib/session';
 import { relativeTime } from '../lib/format';
 import { useSession } from './ui/session-context';
@@ -47,13 +47,7 @@ const UsersView = () => {
     id === null ? 'Global (todas)' : sites.find((s) => s.id === id)?.name ?? `Unidade ${id}`;
 
   const notifyError = (err: unknown, fallback: string) => {
-    const raw = (err as Error).message;
-    let message = fallback;
-    try {
-      message = (JSON.parse(raw) as { error?: string }).error ?? fallback;
-    } catch {
-    }
-    dialog.notify(message, 'error');
+    dialog.notify(apiErrorMessage(err, fallback), 'error');
   };
 
   const handleCreate = async (e: FormEvent) => {
@@ -318,75 +312,87 @@ const UsersView = () => {
                   </tr>
                 </thead>
                 <tbody>
-                  {users.map((user) => (
-                    <tr key={user.id}>
-                      <td>
-                        <button
-                          onClick={() => handleToggleActive(user)}
-                          className="inline-flex"
-                          title={user.active ? 'Desativar conta' : 'Reativar conta'}
-                        >
-                          <span className={`badge ${user.active ? 'badge-ok' : 'badge-muted'}`}>
-                            {user.active ? 'Ativa' : 'Inativa'}
-                          </span>
-                        </button>
-                      </td>
-                      <td className="font-medium text-text-hi">
-                        {user.nome ?? <span className="text-text-faint">—</span>}
-                        {user.username === session.username && (
-                          <span className="ml-2 text-[11px] text-text-faint">(você)</span>
-                        )}
-                      </td>
-                      <td className="text-text-mut">
-                        <span className="mono-data">{user.username}</span>
-                        {user.email && (
-                          <span className="block text-[11px] text-text-faint">{user.email}</span>
-                        )}
-                      </td>
-                      <td>
-                        <Select
-                          ariaLabel={`Papel de ${user.username}`}
-                          className="w-40"
-                          value={user.role}
-                          onChange={(v) => handleRoleChange(user, v as Role)}
-                          options={ROLE_SELECT_OPTIONS}
-                        />
-                      </td>
-                      <td>
-                        <div className="flex gap-1 flex-wrap">
-                          {user.accesses.length === 0 ? (
-                            <span className="badge badge-muted">
-                              <Globe size={10} strokeWidth={1.75} />
-                              Global (todas)
-                            </span>
+                  {users.map((user) => {
+                    const propria = user.username === session.username;
+                    const selo = (
+                      <span className={`badge ${user.active ? 'badge-ok' : 'badge-muted'}`}>
+                        {user.active ? 'Ativa' : 'Inativa'}
+                      </span>
+                    );
+                    return (
+                      <tr key={user.id}>
+                        <td>
+                          {propria ? (
+                            selo
                           ) : (
-                            user.accesses.map((a, i) => (
-                              <span key={`${a.site_id ?? 'global'}-${i}`} className="badge badge-muted">
-                                {siteName(a.site_id)}: {ROLE_LABELS[a.role]}
-                              </span>
-                            ))
+                            <button
+                              onClick={() => handleToggleActive(user)}
+                              className="inline-flex"
+                              title={user.active ? 'Desativar conta' : 'Reativar conta'}
+                            >
+                              {selo}
+                            </button>
                           )}
-                        </div>
-                      </td>
-                      <td className="text-text-faint text-xs">{relativeTime(user.last_login)}</td>
-                      <td className="text-right whitespace-nowrap">
-                        <button
-                          onClick={() => handleResetPassword(user)}
-                          title="Trocar senha"
-                          className="btn btn-ghost btn-sm"
-                        >
-                          <KeyRound size={14} strokeWidth={1.75} />
-                        </button>
-                        <button
-                          onClick={() => handleDelete(user)}
-                          title="Remover conta"
-                          className="btn btn-ghost btn-sm ml-1.5 hover:text-crit"
-                        >
-                          <Trash2 size={14} strokeWidth={1.75} />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="font-medium text-text-hi">
+                          {user.nome ?? <span className="text-text-faint">—</span>}
+                          {propria && (
+                            <span className="ml-2 text-[11px] text-text-faint">(você)</span>
+                          )}
+                        </td>
+                        <td className="text-text-mut">
+                          <span className="mono-data">{user.username}</span>
+                          {user.email && (
+                            <span className="block text-[11px] text-text-faint">{user.email}</span>
+                          )}
+                        </td>
+                        <td>
+                          <Select
+                            ariaLabel={`Papel de ${user.username}`}
+                            className="w-40"
+                            value={user.role}
+                            onChange={(v) => handleRoleChange(user, v as Role)}
+                            options={ROLE_SELECT_OPTIONS}
+                          />
+                        </td>
+                        <td>
+                          <div className="flex gap-1 flex-wrap">
+                            {user.accesses.length === 0 ? (
+                              <span className="badge badge-muted">
+                                <Globe size={10} strokeWidth={1.75} />
+                                Global (todas)
+                              </span>
+                            ) : (
+                              user.accesses.map((a, i) => (
+                                <span key={`${a.site_id ?? 'global'}-${i}`} className="badge badge-muted">
+                                  {siteName(a.site_id)}: {ROLE_LABELS[a.role]}
+                                </span>
+                              ))
+                            )}
+                          </div>
+                        </td>
+                        <td className="text-text-faint text-xs">{relativeTime(user.last_login)}</td>
+                        <td className="text-right whitespace-nowrap">
+                          <button
+                            onClick={() => handleResetPassword(user)}
+                            title="Trocar senha"
+                            className="btn btn-ghost btn-sm"
+                          >
+                            <KeyRound size={14} strokeWidth={1.75} />
+                          </button>
+                          {!propria && (
+                            <button
+                              onClick={() => handleDelete(user)}
+                              title="Remover conta"
+                              className="btn btn-ghost btn-sm ml-1.5 hover:text-crit"
+                            >
+                              <Trash2 size={14} strokeWidth={1.75} />
+                            </button>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

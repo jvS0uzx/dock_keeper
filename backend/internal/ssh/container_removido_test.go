@@ -32,7 +32,7 @@ func TestContainerRemovidoFechaOAlertaAbertoAntesDoRestart(t *testing.T) {
 	resolvidos := capturarRecuperacoes(t, temporario)
 	v := newVigiaDeContainers(alvoDeGatilho())
 
-	v.observe([]DockerPSPayload{{DockerID: "aaa", Name: "web", State: "running"}}, nil)
+	v.observe([]DockerPSPayload{{DockerID: "aaa", Name: "web", State: "running"}}, nil, true)
 
 	got := resolvidos()
 	if len(got) != 1 || got[0].Key != temporario {
@@ -51,13 +51,15 @@ func TestContainerParadoQueSomeFechaOAlerta(t *testing.T) {
 	resolvidos := capturarRecuperacoes(t)
 	v := newVigiaDeContainers(alvoDeGatilho())
 
-	v.observe([]DockerPSPayload{{DockerID: "w1", Name: "worker", State: "exited"}, {DockerID: "aaa", Name: "web", State: "running"}}, nil)
+	for range amostrasParaEstabilizar {
+		v.observe([]DockerPSPayload{{DockerID: "w1", Name: "worker", State: "exited"}, {DockerID: "aaa", Name: "web", State: "running"}}, nil, true)
+	}
 	if n := len(avisos()); n != 1 {
 		t.Fatalf("preparação falhou: %d aviso(s), esperado 1 para o worker parado", n)
 	}
 
-	v.observe([]DockerPSPayload{{DockerID: "aaa", Name: "web", State: "running"}}, nil)
-	v.observe([]DockerPSPayload{{DockerID: "aaa", Name: "web", State: "running"}}, nil)
+	v.observe([]DockerPSPayload{{DockerID: "aaa", Name: "web", State: "running"}}, nil, true)
+	v.observe([]DockerPSPayload{{DockerID: "aaa", Name: "web", State: "running"}}, nil, true)
 
 	got := resolvidos()
 	if len(got) != 1 || got[0].Key != "container_down:"+srvGatilho+":worker" {
@@ -70,11 +72,11 @@ func TestRodadaSemContainersNaoFechaNada(t *testing.T) {
 	resolvidos := capturarRecuperacoes(t, "container_down:"+srvGatilho+":worker")
 	v := newVigiaDeContainers(alvoDeGatilho())
 
-	v.observe(nil, nil)
-	v.observe([]DockerPSPayload{}, nil)
+	v.observe(nil, nil, false)
+	v.observe([]DockerPSPayload{}, nil, false)
 
 	if got := resolvidos(); len(got) != 0 {
-		t.Errorf("rodada com ps vazio fechou %+v; docker ps falhando também chega como \"ps\":[] e não prova que o container sumiu", got)
+		t.Errorf("coleta com docker_ok falso fechou %+v; docker ps falhando não prova que o container sumiu", got)
 	}
 }
 
@@ -85,13 +87,13 @@ func TestContainerRemovidoLimpaOEstadoPorDockerID(t *testing.T) {
 
 	for _, n := range []int{1, 2, 3} {
 		v.observe([]DockerPSPayload{{DockerID: "w1", Name: "worker", State: "running"}, {DockerID: "aaa", Name: "web", State: "running"}},
-			[]DockerInspectPayload{{DockerID: "w1", RestartCount: &n}})
+			[]DockerInspectPayload{{DockerID: "w1", RestartCount: &n}}, true)
 	}
 	if !v.emLoop["w1"] {
 		t.Fatal("preparação falhou: worker deveria estar em ciclo de reinício")
 	}
 
-	v.observe([]DockerPSPayload{{DockerID: "aaa", Name: "web", State: "running"}}, nil)
+	v.observe([]DockerPSPayload{{DockerID: "aaa", Name: "web", State: "running"}}, nil, true)
 
 	for nome, estado := range map[string]map[string]int{"reinicios": v.reinicios, "crescimentos": v.crescimentos, "estaveis": v.estaveis} {
 		if _, ficou := estado["w1"]; ficou {

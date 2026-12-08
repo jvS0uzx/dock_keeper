@@ -2,6 +2,7 @@ package logstore
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"log"
 	"strings"
@@ -38,6 +39,34 @@ func Save(serverID, source, container, line string) {
 		Line:      line,
 		Timestamp: time.Now().UTC(),
 	})
+}
+
+func SaveEm(serverID, source, container, line string, em time.Time) {
+	if strings.TrimSpace(line) == "" {
+		return
+	}
+	std().save(database.LogEntry{
+		ServerID:  serverID,
+		Source:    source,
+		Container: container,
+		Line:      line,
+		Timestamp: em.UTC(),
+	})
+}
+
+func UltimoInstante(serverID, source, container string) (time.Time, bool, error) {
+	if database.DB == nil {
+		return time.Time{}, false, errSemBanco
+	}
+	var ultimo sql.NullTime
+	err := database.DB.Raw(
+		`SELECT MAX("timestamp") FROM log_entries WHERE server_id = ? AND source = ? AND container = ?`,
+		serverID, source, container,
+	).Row().Scan(&ultimo)
+	if err != nil {
+		return time.Time{}, false, err
+	}
+	return ultimo.Time, ultimo.Valid, nil
 }
 
 func Flush() {

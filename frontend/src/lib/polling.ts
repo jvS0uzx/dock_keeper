@@ -3,6 +3,7 @@ export const POLL = {
   balanceador: 2000,
   containers: 3000,
   servidores: 5000,
+  saudeDegradada: 5000,
   estacoes: 10000,
   maquina: 10000,
   certificados: 10000,

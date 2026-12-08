@@ -165,9 +165,9 @@ func TestRecusaAnonimaDeIngestaoTemTeto(t *testing.T) {
 }
 
 func zerarLimiteDeIngestao() {
-	ingestLimiter.mu.Lock()
-	defer ingestLimiter.mu.Unlock()
-	clear(ingestLimiter.failures)
+	limitadorDeIngestao().mu.Lock()
+	defer limitadorDeIngestao().mu.Unlock()
+	clear(limitadorDeIngestao().failures)
 }
 
 func TestErroAoLerAProntidaoViraMotivoENaoZero(t *testing.T) {

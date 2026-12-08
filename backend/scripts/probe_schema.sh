@@ -54,7 +54,7 @@ lista_json() {
 consultar() {
   local saida rc
   if [ -n "$CONTAINER_NOME" ]; then
-    saida=$(docker exec "$CONTAINER_NOME" psql -U postgres -w -At -F'|' -d "$BASE" -c "$1" 2>/dev/null </dev/null)
+    saida=$(docker exec "$CONTAINER_NOME" psql -U "$USUARIO_PG" -w -At -F'|' -d "$BASE" -c "$1" 2>/dev/null </dev/null)
   else
     saida=$($PSQL_CMD -w -At -F'|' -p "$PORTA" -d "$BASE" -c "$1" 2>/dev/null </dev/null)
   fi
@@ -65,7 +65,7 @@ consultar() {
 
 erro_da_consulta() {
   if [ -n "$CONTAINER_NOME" ]; then
-    docker exec "$CONTAINER_NOME" psql -U postgres -w -At -F'|' -d "$BASE" -c "$1" 2>&1 >/dev/null </dev/null | head -1 | limpar_texto
+    docker exec "$CONTAINER_NOME" psql -U "$USUARIO_PG" -w -At -F'|' -d "$BASE" -c "$1" 2>&1 >/dev/null </dev/null | head -1 | limpar_texto
   else
     $PSQL_CMD -w -At -F'|' -p "$PORTA" -d "$BASE" -c "$1" 2>&1 >/dev/null </dev/null | head -1 | limpar_texto
   fi
@@ -164,6 +164,12 @@ BASE_SEGURA=$(printf '%s' "$BASE" | tr -cd 'A-Za-z0-9_.-' | cut -c1-63)
 if [ -z "$BASE" ] || [ "$BASE_SEGURA" != "$BASE" ]; then
   emitir_falha "base_invalida" "Nome de base recusado pela sonda de esquema: $BASE_SEGURA"
   exit 0
+fi
+
+USUARIO_PG=postgres
+if [ -n "$CONTAINER_NOME" ]; then
+  USUARIO_PG=$(docker exec "$CONTAINER_NOME" printenv POSTGRES_USER 2>/dev/null </dev/null | tr -cd 'A-Za-z0-9_.-')
+  USUARIO_PG="${USUARIO_PG:-postgres}"
 fi
 
 SAIDA_TABELAS=$(consultar "$SQL_TABELAS")

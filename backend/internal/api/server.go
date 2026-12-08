@@ -22,7 +22,7 @@ func Routes(cfg Config) http.Handler {
 	mux := http.NewServeMux()
 
 	if cfg.logins == nil {
-		cfg.logins = newLoginLimiter(defaultLoginWindow, defaultLoginMaxPerIP, defaultLoginMaxPerUser)
+		cfg.logins = newLoginLimiter(defaultLoginWindow, defaultLoginMaxPerIP, defaultLoginMaxPerUser, tetoDeChavesDoLimitador())
 	}
 
 	api := func(h http.HandlerFunc, methods ...string) http.HandlerFunc {

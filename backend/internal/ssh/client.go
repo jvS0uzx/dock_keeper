@@ -86,10 +86,12 @@ type DockerStatsPayload struct {
 }
 
 type DockerInspectPayload struct {
-	DockerID     string `json:"docker_id"`
-	RestartCount *int   `json:"restart_count"`
-	OOMKilled    *bool  `json:"oom_killed"`
-	Health       string `json:"health"`
+	DockerID      string `json:"docker_id"`
+	RestartCount  *int   `json:"restart_count"`
+	OOMKilled     *bool  `json:"oom_killed"`
+	Health        string `json:"health"`
+	ExitCode      *int   `json:"exit_code"`
+	RestartPolicy string `json:"restart_policy"`
 }
 
 type SysPayload struct {
@@ -99,6 +101,7 @@ type SysPayload struct {
 	MemTotal int64                  `json:"mem_total"`
 	Load1    *float64               `json:"load1"`
 	DiskRoot string                 `json:"disk_root"`
+	DockerOK bool                   `json:"docker_ok"`
 	PS       []DockerPSPayload      `json:"ps"`
 	Stats    []DockerStatsPayload   `json:"stats"`
 	Inspect  []DockerInspectPayload `json:"inspect"`
@@ -157,7 +160,7 @@ func StartStream(ctx context.Context, t Target) error {
 		return err
 	}
 
-	containerCache := make(map[string]string)
+	containerCache := make(map[string]containerConhecido)
 	containers := newVigiaDeContainers(t)
 	cycles := 0
 
@@ -173,7 +176,7 @@ func StartStream(ctx context.Context, t Target) error {
 		if cycles == 0 {
 			hostDeVolta(t)
 		}
-		containers.observe(payload.PS, payload.Inspect)
+		containers.observe(payload.PS, payload.Inspect, payload.DockerOK)
 		storeContainerMetrics(t, payload, containerCache)
 
 		if cycles%metricsLogEvery == 0 {
@@ -217,7 +220,44 @@ func storeHostMetric(t Target, payload SysPayload, handshakeMs float64) {
 	database.RegistrarEnderecos(t.ID, append(payload.Addresses, t.Host))
 }
 
-func storeContainerMetrics(t Target, payload SysPayload, cache map[string]string) {
+type containerConhecido struct {
+	id      string
+	nome    string
+	projeto string
+}
+
+func registrarContainer(t Target, ps DockerPSPayload, cache map[string]containerConhecido) (string, bool) {
+	conhecido, cached := cache[ps.DockerID]
+	if !cached {
+		var container database.Container
+		if err := database.DB.Where("server_id = ? AND docker_id = ?", t.ID, ps.DockerID).
+			Attrs(database.Container{ServerID: t.ID, DockerID: ps.DockerID, Name: ps.Name, ProjectDir: ps.Project}).
+			FirstOrCreate(&container).Error; err != nil {
+			log.Printf("[RealTime] erro ao registrar container %s: %v", ps.Name, err)
+			return "", false
+		}
+		conhecido = containerConhecido{id: container.ID, nome: container.Name, projeto: container.ProjectDir}
+	}
+
+	mudou := map[string]any{}
+	if conhecido.nome != ps.Name {
+		mudou["name"] = ps.Name
+	}
+	if conhecido.projeto != ps.Project {
+		mudou["project_dir"] = ps.Project
+	}
+	if len(mudou) > 0 {
+		if err := database.DB.Model(&database.Container{}).Where("id = ?", conhecido.id).Updates(mudou).Error; err != nil {
+			log.Printf("[RealTime] erro ao atualizar nome e projeto do container %s: %v", ps.Name, err)
+		} else {
+			conhecido.nome, conhecido.projeto = ps.Name, ps.Project
+		}
+	}
+	cache[ps.DockerID] = conhecido
+	return conhecido.id, true
+}
+
+func storeContainerMetrics(t Target, payload SysPayload, cache map[string]containerConhecido) {
 	statsByID := make(map[string]DockerStatsPayload, len(payload.Stats))
 	for _, s := range payload.Stats {
 		statsByID[s.DockerID] = s
@@ -230,23 +270,9 @@ func storeContainerMetrics(t Target, payload SysPayload, cache map[string]string
 
 	metrics := make([]database.MetricContainer, 0, len(payload.PS))
 	for _, ps := range payload.PS {
-		containerID, cached := cache[ps.DockerID]
-		if !cached {
-			var container database.Container
-			if err := database.DB.Where("server_id = ? AND docker_id = ?", t.ID, ps.DockerID).
-				FirstOrCreate(&container, database.Container{
-					ServerID: t.ID, DockerID: ps.DockerID, Name: ps.Name, ProjectDir: ps.Project,
-				}).Error; err != nil {
-				log.Printf("[RealTime] erro ao registrar container %s: %v", ps.Name, err)
-				continue
-			}
-			if container.ProjectDir != ps.Project {
-				if err := database.DB.Model(&container).Update("project_dir", ps.Project).Error; err != nil {
-					log.Printf("[RealTime] erro ao gravar o projeto do container %s: %v", ps.Name, err)
-				}
-			}
-			containerID = container.ID
-			cache[ps.DockerID] = containerID
+		containerID, ok := registrarContainer(t, ps, cache)
+		if !ok {
+			continue
 		}
 
 		var memUsed, memLimit int64
@@ -443,7 +469,7 @@ func StreamDockerLogs(ctx context.Context, t Target, containerName string, w htt
 		return err
 	}
 
-	cmd := fmt.Sprintf("docker logs -f --tail %d -- %s", dockerLogsTailLines, containerName)
+	cmd := fmt.Sprintf("docker logs -f --timestamps --tail %d -- %s", dockerLogsTailLines, containerName)
 	if err := session.Start(cmd); err != nil {
 		return err
 	}
@@ -456,15 +482,20 @@ func StreamDockerLogs(ctx context.Context, t Target, containerName string, w htt
 		defer wg.Done()
 		scanner := bufio.NewScanner(stderr)
 		for scanner.Scan() {
-			stream.send(scanner.Text())
+			_, texto, _ := separarCarimbo(scanner.Text())
+			stream.send(texto)
 		}
 	}()
 
 	scanner := bufio.NewScanner(stdout)
 	for scanner.Scan() {
-		line := scanner.Text()
-		logstore.Save(t.ID, "container", containerName, line)
-		stream.send(line)
+		em, texto, ok := separarCarimbo(scanner.Text())
+		if !ok {
+			logstore.Save(t.ID, "container", containerName, texto)
+		} else if marcasDoLog.gravar(t.ID, containerName, em, texto) {
+			logstore.SaveEm(t.ID, "container", containerName, texto, em)
+		}
+		stream.send(texto)
 	}
 	wg.Wait()
 	if err := scanner.Err(); err != nil {
@@ -472,4 +503,72 @@ func StreamDockerLogs(ctx context.Context, t Target, containerName string, w htt
 	}
 
 	return session.Wait()
+}
+
+func separarCarimbo(linha string) (time.Time, string, bool) {
+	carimbo, texto, achou := strings.Cut(linha, " ")
+	if !achou {
+		return time.Time{}, linha, false
+	}
+	em, err := time.Parse(time.RFC3339Nano, carimbo)
+	if err != nil {
+		return time.Time{}, linha, false
+	}
+	return em, texto, true
+}
+
+type marcaDeLog struct {
+	em     time.Time
+	vistos map[string]bool
+}
+
+type marcasDeLog struct {
+	mu     sync.Mutex
+	marcas map[string]*marcaDeLog
+	semear func(serverID, container string) (time.Time, bool, error)
+}
+
+var marcasDoLog = &marcasDeLog{marcas: map[string]*marcaDeLog{}, semear: ultimoInstanteDoContainer}
+
+func ultimoInstanteDoContainer(serverID, container string) (time.Time, bool, error) {
+	return logstore.UltimoInstante(serverID, "container", container)
+}
+
+func (m *marcasDeLog) gravar(serverID, container string, em time.Time, texto string) bool {
+	em = em.UTC().Truncate(time.Microsecond)
+	chave := serverID + "\x00" + container
+
+	m.mu.Lock()
+	_, conhecida := m.marcas[chave]
+	m.mu.Unlock()
+	var semeada *marcaDeLog
+	if !conhecida {
+		semeada = &marcaDeLog{}
+		inicio, achou, err := m.semear(serverID, container)
+		if err != nil {
+			log.Printf("[LogStore] marca do log de %s não lida, linhas podem repetir: %v", container, err)
+		} else if achou {
+			semeada.em = inicio.UTC().Truncate(time.Microsecond)
+		}
+	}
+
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	marca, conhecida := m.marcas[chave]
+	if !conhecida {
+		marca = semeada
+		m.marcas[chave] = marca
+	}
+
+	switch {
+	case em.After(marca.em):
+		marca.em = em
+		marca.vistos = map[string]bool{texto: true}
+		return true
+	case em.Equal(marca.em) && marca.vistos != nil && !marca.vistos[texto]:
+		marca.vistos[texto] = true
+		return true
+	}
+	return false
 }

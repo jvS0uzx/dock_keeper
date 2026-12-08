@@ -132,6 +132,17 @@ export interface GruposDaMalha<T extends ServidorConhecido> {
 
 export const estaAtrasDoBalanceador = (servidor: ServidorConhecido): boolean => servidor.behind_lb === true;
 
+export const foraDaMalha = (servidor: ServidorConhecido, lbIp = ''): boolean =>
+  servidor.behind_lb === false && !ehBalanceador(servidor, lbIp);
+
+const servidorDoHost = <T extends ServidorConhecido>(host: string, servers: T[]): T | undefined =>
+  servers.find((s) => enderecosDoServidor(s).includes(host));
+
+const hostForaDaMalha = (host: string, servers: ServidorConhecido[], lbIp = ''): boolean => {
+  const servidor = servidorDoHost(host, servers);
+  return servidor !== undefined && foraDaMalha(servidor, lbIp);
+};
+
 export const classificarMalha = <T extends ServidorConhecido>(
   servers: T[],
   nodes: UpstreamNode[],
@@ -166,7 +177,8 @@ export const nosDaMalha = (
   const nos = new Map<string, NoDaMalha>();
 
   for (const node of upstreams) {
-    const servidor = servers.find((s) => enderecosDoServidor(s).includes(node.host));
+    const servidor = servidorDoHost(node.host, servers);
+    if (servidor !== undefined && foraDaMalha(servidor, lbIp)) continue;
     const id = servidor ? chaveDoServidor(servidor) : `addr:${node.addr}`;
     const atual = nos.get(id) ?? {
       id,
@@ -276,6 +288,7 @@ export const arestasDaMalha = <T extends ServidorConhecido>(
   topologia: NginxUpstreamLink[],
   servers: T[],
   stats: LbStat[],
+  lbIp = '',
 ): ArestaDaMalha[] => {
   const trafego = trafegoDaTopologia(stats);
   const severidades = severidadePorDestino(stats);
@@ -298,6 +311,7 @@ export const arestasDaMalha = <T extends ServidorConhecido>(
   };
 
   for (const enlace of topologia) {
+    if (hostForaDaMalha(upstreamHost(enlace.destino), servers, lbIp)) continue;
     const dono = servers.find((s) => s.id === enlace.server_id);
     registrar({
       balanceadorId: enlace.server_id,
@@ -317,6 +331,7 @@ export const arestasDaMalha = <T extends ServidorConhecido>(
     const donoId = stat.server_id ?? (principal?.id ?? SEM_DONO);
     const dono = servers.find((s) => s.id === donoId);
     for (const destino of splitUpstreams(stat.upstream_addr)) {
+      if (hostForaDaMalha(upstreamHost(destino), servers, lbIp)) continue;
       const jaDeclarado = topologia.some(
         (e) => e.destino === destino && (e.server_id === donoId || donoId === SEM_DONO),
       );

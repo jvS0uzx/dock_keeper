@@ -6,6 +6,7 @@ import { semEspera } from '../test/usuario';
 import BancosView from './BancosView';
 import type { EsquemaDaBaseRecord, PostgresBaseRecord, PostgresInstanciaRecord } from '../lib/api';
 import { SiteScopeContext, type SiteScopeState } from './ui/site-scope-context';
+import { erroDaApi } from '../test/erroDaApi';
 
 const { bancos, esquemaDaBase } = vi.hoisted(() => ({ bancos: vi.fn(), esquemaDaBase: vi.fn() }));
 
@@ -136,7 +137,7 @@ const filtrar = async (user: UserEvent, filtro: string, opcao: string) => {
   await user.click(await screen.findByRole('option', { name: opcao }));
 };
 
-const falhaDoPainel = () => new Error(JSON.stringify({ error: 'painel fora do ar' }));
+const falhaDoPainel = () => erroDaApi('painel fora do ar');
 
 beforeEach(() => {
   bancos.mockReset();
@@ -400,7 +401,7 @@ describe('BancosView — esquema da base', () => {
 
   it('falha ao ler o esquema aparece como erro, não como diagrama vazio', async () => {
     const user = semEspera();
-    esquemaDaBase.mockRejectedValue(new Error(JSON.stringify({ error: 'catálogo inacessível' })));
+    esquemaDaBase.mockRejectedValue(erroDaApi('catálogo inacessível'));
     renderizar();
     await abrirDetalhe(user, 'VPS-1:5432');
     await user.click(screen.getByRole('button', { name: 'Ver o esquema da base dockkeeper' }));

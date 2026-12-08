@@ -83,13 +83,13 @@ func EnderecoValido(bruto string) (string, bool) {
 }
 
 func RegistrarEnderecos(serverID string, brutos []string) {
-	gravarEnderecos(serverID, brutos, OrigemColetado, "")
+	_ = gravarEnderecos(DB, serverID, brutos, OrigemColetado, "")
 }
 
 func RegistrarEnderecosDoAgente(serverID string, declarados []string, observado string) {
 	silencioso, ok := EnderecoValido(observado)
 	if !ok {
-		gravarEnderecos(serverID, declarados, OrigemColetado, "")
+		_ = gravarEnderecos(DB, serverID, declarados, OrigemColetado, "")
 		return
 	}
 	for _, bruto := range declarados {
@@ -98,27 +98,26 @@ func RegistrarEnderecosDoAgente(serverID string, declarados []string, observado 
 			break
 		}
 	}
-	gravarEnderecos(serverID, append(append([]string{}, declarados...), observado), OrigemColetado, silencioso)
+	_ = gravarEnderecos(DB, serverID, append(append([]string{}, declarados...), observado), OrigemColetado, silencioso)
 }
 
 func RegistrarAliases(serverID string, brutos []string) {
-	gravarEnderecos(serverID, brutos, OrigemManual, "")
+	_ = gravarEnderecos(DB, serverID, brutos, OrigemManual, "")
 }
 
-func SubstituirAliases(serverID string, aliases []string) error {
-	if DB == nil || serverID == "" {
+func SubstituirAliases(tx *gorm.DB, serverID string, aliases []string) error {
+	if tx == nil || serverID == "" {
 		return ErrBancoIndisponivel
 	}
 
-	remover := DB.Where("server_id = ? AND origem = ?", serverID, OrigemManual)
+	remover := tx.Where("server_id = ? AND origem = ?", serverID, OrigemManual)
 	if len(aliases) > 0 {
 		remover = remover.Where("address NOT IN ?", aliases)
 	}
 	if err := remover.Delete(&ServerAddress{}).Error; err != nil {
 		return err
 	}
-	RegistrarAliases(serverID, aliases)
-	return nil
+	return gravarEnderecos(tx, serverID, aliases, OrigemManual, "")
 }
 
 func AliasesPorServidor(serverIDs []string) (map[string][]string, error) {
@@ -139,9 +138,9 @@ func AliasesPorServidor(serverIDs []string) (map[string][]string, error) {
 	return fora, nil
 }
 
-func gravarEnderecos(serverID string, brutos []string, origem, silencioso string) {
-	if DB == nil || serverID == "" {
-		return
+func gravarEnderecos(db *gorm.DB, serverID string, brutos []string, origem, silencioso string) error {
+	if db == nil || serverID == "" {
+		return nil
 	}
 
 	agora := time.Now().UTC()
@@ -168,13 +167,13 @@ func gravarEnderecos(serverID string, brutos []string, origem, silencioso string
 		aceitos, recusados, err := filtrarPorDono(serverID, enderecos, agora)
 		if err != nil {
 			log.Printf("[Enderecos] erro ao conferir o dono dos endereços de %s; nada foi gravado: %v", serverID, err)
-			return
+			return nil
 		}
 		enderecos = aceitos
 		avisarRecusa(serverID, semOSilencioso(recusados, silencioso), agora)
 	}
 	if len(enderecos) == 0 {
-		return
+		return nil
 	}
 
 	linhas := make([]ServerAddress, 0, len(enderecos))
@@ -192,13 +191,14 @@ func gravarEnderecos(serverID string, brutos []string, origem, silencioso string
 	if origem == OrigemManual {
 		atualiza = append(atualiza, "origem")
 	}
-	err := DB.Clauses(clause.OnConflict{
+	err := db.Clauses(clause.OnConflict{
 		Columns:   []clause.Column{{Name: "server_id"}, {Name: "address"}},
 		DoUpdates: clause.AssignmentColumns(atualiza),
 	}).Create(&linhas).Error
 	if err != nil {
 		log.Printf("[Enderecos] erro ao gravar endereços do servidor %s: %v", serverID, err)
 	}
+	return err
 }
 
 type candidatoADono struct {
@@ -382,15 +382,15 @@ func EnderecoEhGlobal(endereco string) bool {
 
 var ErrBancoIndisponivel = errors.New("banco indisponível")
 
-func DonoDoEndereco(endereco string, siteID *uint, exceto string) (DonoDeEndereco, bool, error) {
+func DonoDoEndereco(tx *gorm.DB, endereco string, siteID *uint, exceto string) (DonoDeEndereco, bool, error) {
 	if strings.TrimSpace(endereco) == "" {
 		return DonoDeEndereco{}, false, nil
 	}
-	if DB == nil {
+	if tx == nil {
 		return DonoDeEndereco{}, false, ErrBancoIndisponivel
 	}
 
-	q := DB.Table("servers").
+	q := tx.Table("servers").
 		Select("servers.id AS server_id, servers.name AS nome, servers.site_id AS site_id, COALESCE(sites.name, '') AS unidade").
 		Joins("LEFT JOIN sites ON sites.id = servers.site_id").
 		Where("servers.deleted_at IS NULL").

@@ -7,6 +7,7 @@ import Sidebar from './Sidebar';
 import { DialogContext, type DialogApi } from './ui/dialog-context';
 import { SessionContext, type SessionState } from './ui/session-context';
 import { SiteScopeContext, type SiteScopeState } from './ui/site-scope-context';
+import { erroDaApi } from '../test/erroDaApi';
 
 const alerta = {
   id: 1,
@@ -231,7 +232,7 @@ describe('AlertsView', () => {
   });
 
   it('mostra o erro do backend no lugar da lista vazia', async () => {
-    api.alerts.mockRejectedValue(new Error(JSON.stringify({ error: 'painel fora do ar' })));
+    api.alerts.mockRejectedValue(erroDaApi('painel fora do ar'));
     renderizar(<AlertsView />);
 
     expect(await screen.findByText(/painel fora do ar/)).toBeTruthy();

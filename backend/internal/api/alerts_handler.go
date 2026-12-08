@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/jvS0uzx/dock_keeper/internal/alert"
 	"github.com/jvS0uzx/dock_keeper/internal/auth"
 	"github.com/jvS0uzx/dock_keeper/internal/database"
 )
@@ -250,22 +251,15 @@ func alertAckHandler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	agora := time.Now().UTC()
-	mudanca := map[string]any{
-		"status":   database.AlertStatusAcked,
-		"acked_at": agora,
-		"acked_by": sess.UserID,
-	}
-	if err := database.From(r.Context()).Model(&database.Alert{}).Where("id = ?", alerta.ID).Updates(mudanca).Error; err != nil {
+	reconhecido, err := alert.Reconhecer(r.Context(), alerta.ID, sess.UserID, time.Now())
+	if err != nil {
 		log.Printf("[Alertas] erro ao reconhecer %d: %v", alerta.ID, err)
 		writeError(w, http.StatusInternalServerError, "falha ao reconhecer o alerta")
 		return
 	}
 
-	alerta.Status = database.AlertStatusAcked
-	alerta.AckedAt, alerta.AckedBy = &agora, &sess.UserID
 	auditTarget(r, "alert", strconv.FormatUint(uint64(alerta.ID), 10), alerta.Key, alerta.SiteID)
-	writeJSON(w, http.StatusOK, alerta)
+	writeJSON(w, http.StatusOK, reconhecido)
 }
 
 func alertResolveHandler(w http.ResponseWriter, r *http.Request) {

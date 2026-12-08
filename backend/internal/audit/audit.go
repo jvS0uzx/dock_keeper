@@ -3,7 +3,9 @@ package audit
 import (
 	"encoding/json"
 	"log"
+	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jvS0uzx/dock_keeper/internal/database"
 )
@@ -39,16 +41,16 @@ func Record(e Entry) uint {
 	row := database.AuditLog{
 		At:            time.Now().UTC(),
 		ActorUserID:   e.ActorUserID,
-		ActorUsername: e.ActorUsername,
-		ActorRole:     e.ActorRole,
-		SourceIP:      e.SourceIP,
-		UserAgent:     truncate(e.UserAgent, 255),
-		Action:        e.Action,
-		TargetType:    e.TargetType,
-		TargetID:      e.TargetID,
-		TargetLabel:   truncate(e.TargetLabel, 255),
+		ActorUsername: sanear(e.ActorUsername),
+		ActorRole:     sanear(e.ActorRole),
+		SourceIP:      sanear(e.SourceIP),
+		UserAgent:     truncate(sanear(e.UserAgent), 255),
+		Action:        sanear(e.Action),
+		TargetType:    sanear(e.TargetType),
+		TargetID:      sanear(e.TargetID),
+		TargetLabel:   truncate(sanear(e.TargetLabel), 255),
 		SiteID:        e.SiteID,
-		Result:        e.Result,
+		Result:        sanear(e.Result),
 		Detail:        encodeDetail(e.Detail),
 	}
 	if row.Result == "" {
@@ -92,7 +94,7 @@ func encodeDetail(detail map[string]any) string {
 	if len(detail) == 0 {
 		return "{}"
 	}
-	b, err := json.Marshal(detail)
+	b, err := json.Marshal(sanearValor(detail))
 	if err != nil {
 		log.Printf("[Auditoria] AVISO: detalhe descartado, não serializa: %v", err)
 		return "{}"
@@ -122,8 +124,45 @@ func merge(base, novo map[string]any) map[string]any {
 }
 
 func truncate(s string, max int) string {
-	if len(s) <= max {
+	if utf8.RuneCountInString(s) <= max {
 		return s
 	}
-	return s[:max]
+	return string([]rune(s)[:max])
+}
+
+func sanear(s string) string {
+	return strings.ReplaceAll(strings.ToValidUTF8(s, "\uFFFD"), "\x00", "\uFFFD")
+}
+
+func sanearValor(v any) any {
+	switch x := v.(type) {
+	case string:
+		return sanear(x)
+	case map[string]any:
+		limpo := make(map[string]any, len(x))
+		for k, item := range x {
+			limpo[sanear(k)] = sanearValor(item)
+		}
+		return limpo
+	case []any:
+		limpo := make([]any, len(x))
+		for i, item := range x {
+			limpo[i] = sanearValor(item)
+		}
+		return limpo
+	case []string:
+		limpo := make([]string, len(x))
+		for i, item := range x {
+			limpo[i] = sanear(item)
+		}
+		return limpo
+	case map[string]string:
+		limpo := make(map[string]string, len(x))
+		for k, item := range x {
+			limpo[sanear(k)] = sanear(item)
+		}
+		return limpo
+	default:
+		return v
+	}
 }

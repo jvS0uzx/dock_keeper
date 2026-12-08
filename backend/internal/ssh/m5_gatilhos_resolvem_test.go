@@ -62,7 +62,10 @@ func TestGatilhosCarregamOrigemESeveridade(t *testing.T) {
 		h.observe("10.0.0.3:8080", 502, base.Add(time.Duration(i)*time.Second))
 	}
 	nginxDownAlert(alvo)(errors.New("EOF"))
-	newVigiaDeContainers(alvo).observe([]DockerPSPayload{{Name: "worker", State: "exited"}}, nil)
+	vigia := newVigiaDeContainers(alvo)
+	for range amostrasParaEstabilizar {
+		vigia.observe([]DockerPSPayload{{Name: "worker", State: "exited"}}, nil, true)
+	}
 
 	severidades := map[string]string{
 		"bruteforce:" + srvGatilho + ":198.51.100.7":       "high",
@@ -149,13 +152,15 @@ func TestContainerQueVoltaARodarResolve(t *testing.T) {
 	resolvidos := capturarResolvidos(t)
 	v := newVigiaDeContainers(alvoDeGatilho())
 
-	v.observe([]DockerPSPayload{{Name: "worker", State: "exited"}, {Name: "web", State: "running"}}, nil)
+	for range amostrasParaEstabilizar {
+		v.observe([]DockerPSPayload{{Name: "worker", State: "exited"}, {Name: "web", State: "running"}}, nil, true)
+	}
 	if n := len(resolvidos()); n != 0 {
 		t.Fatalf("container que nunca esteve parado foi resolvido: %v", resolvidos())
 	}
 
-	v.observe([]DockerPSPayload{{Name: "worker", State: "running"}, {Name: "web", State: "running"}}, nil)
-	v.observe([]DockerPSPayload{{Name: "worker", State: "running"}, {Name: "web", State: "running"}}, nil)
+	v.observe([]DockerPSPayload{{Name: "worker", State: "running"}, {Name: "web", State: "running"}}, nil, true)
+	v.observe([]DockerPSPayload{{Name: "worker", State: "running"}, {Name: "web", State: "running"}}, nil, true)
 	got := resolvidos()
 	if len(got) != 1 || got[0] != "container_down:"+srvGatilho+":worker" {
 		t.Errorf("resolvidos = %v, esperado uma vez o container worker", got)
@@ -167,7 +172,7 @@ func TestVigiaRetomaOAlertaAbertoAntesDoRestart(t *testing.T) {
 	resolvidos := capturarResolvidos(t, "container_down:"+srvGatilho+":worker", "container_down:outro-servidor:web")
 	v := newVigiaDeContainers(alvoDeGatilho())
 
-	v.observe([]DockerPSPayload{{Name: "worker", State: "running"}, {Name: "web", State: "running"}}, nil)
+	v.observe([]DockerPSPayload{{Name: "worker", State: "running"}, {Name: "web", State: "running"}}, nil, true)
 
 	got := resolvidos()
 	if len(got) != 1 || got[0] != "container_down:"+srvGatilho+":worker" {

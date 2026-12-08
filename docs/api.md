@@ -25,7 +25,7 @@ rotas**.
 | `/api/metrics/catalogo` | GET | `viewer` | O registro único de métricas: `[{nome, rotulo, unidade, tem_tendencia, escopo, em_regra}]`. `escopo` é `servidor`, `container` ou `ambos`; `tem_tendencia=false` significa que períodos acima de 7 dias respondem 400 no histórico; `em_regra` diz se a métrica vale em regra de alerta e em painel de dashboard. A interface monta seus seletores a partir daqui |
 | `/api/metrics/live` | GET | `viewer` | Último estado conhecido de hosts, containers e balanceador. É o que o painel consulta em polling. `lb_window_sec` diz a janela, em segundos, em que `load_balancing[].requests_count` foi contado. Por servidor traz `cpu`, `load1`, `temperature_c`, `net_rx_bps`, `net_tx_bps` e `rtt_ms`, `null` quando não há medição |
 | `/api/metrics/history` | GET | `viewer` | Série temporal de uma métrica, com janela. Lê a tendência agregada nas janelas longas. `metric`: `cpu`, `mem`, `disk`, `load`, `temperature`, `latency` (handshake SSH), `rtt` (ms), `net_rx` e `net_tx` (bytes/s). `latency` e todo histórico de container (`container_id`) não têm tendência: período acima de `METRIC_RETENTION_DAYS` (7 dias) responde **400** em vez de devolver 7 dias como se fossem 30. Com `container_id`, o container precisa pertencer ao servidor cujo escopo foi conferido; de outro servidor, inexistente ou com UUID inválido, responde 404 |
-| `/api/logs/search` | GET | `viewer` | Busca no histórico de linhas de log, recortada por unidade |
+| `/api/logs/search` | GET | `viewer` | Busca no histórico de linhas de log, recortada por unidade. Nas linhas de container, `timestamp` é o carimbo do Docker (`docker logs --timestamps`); nas outras fontes, o instante de recebimento |
 
 ### Janela do histórico
 
@@ -317,7 +317,7 @@ continuar apontando para um dispositivo que existiu.
 | `/api/auth/login` | POST | público | Identificador e senha, devolve token de sessão. O campo `username` aceita o nome de usuário **ou** o e-mail cadastrado. O limite de tentativas conta pela **conta** resolvida: errar pelo username e pelo e-mail soma no mesmo teto |
 | `/api/auth/logout` | POST | `viewer` | Invalida a sessão atual |
 | `/api/auth/me` | GET | `viewer` | Quem está autenticado, com papel e concessões |
-| `/api/users` | GET, POST, PATCH, DELETE | **admin global** | Gestão de usuários e concessões. O `POST` aceita `"active"`; omitido vale `true`. `POST` e `PATCH` aceitam `"nome"` e `"email"`, devolvidos no `GET` e no `/api/auth/me`. **409** quando o username é o e-mail de outro usuário, ou o e-mail é o username de outro. **409** também quando a mudança tiraria o último administrador **global efetivo** ativo: apagar, desativar, rebaixar o `role` ou trocar `accesses` por concessão só de unidade. Administrador só de filial não conta como outro administrador |
+| `/api/users` | GET, POST, PATCH, DELETE | **admin global** | Gestão de usuários e concessões. O `POST` aceita `"active"`; omitido vale `true`. `POST` e `PATCH` aceitam `"nome"` e `"email"`, devolvidos no `GET` e no `/api/auth/me`. **409** quando o username é o e-mail de outro usuário, ou o e-mail é o username de outro. **409** também quando a mudança tiraria o último administrador **global efetivo** ativo: apagar, desativar, rebaixar o `role` ou trocar `accesses` por concessão só de unidade. Administrador só de filial não conta como outro administrador. **409** quando a sessão tenta desativar (`active:false`) ou apagar a própria conta; o token de API não entra nessa regra. As checagens e a escrita rodam numa transação serializada por trava consultiva, então pedidos simultâneos não furam nenhuma das regras |
 | `/api/stream-ticket` | POST | `viewer` | Ticket de uso único para as rotas de SSE |
 
 ## Auditoria e saúde
@@ -485,8 +485,8 @@ A consulta compara o endereço sem a porta (`split_part(upstream_addr, ':', 1)`)
 | `enviado` | Entregue no canal com sucesso |
 | `falhou` | Esgotou `ALERT_MAX_ATTEMPTS`; o alerta continua aberto e visível |
 | `falhou` (retomada) | Quando o canal volta a responder depois da última tentativa, o alerta aberto e visto nas últimas `ALERT_RESUME_HOURS` volta para `pendente` e ganha **uma** tentativa. Falhando de novo, espera o próximo sinal de canal de pé |
-| `sem_canal` | Não há canal configurado. Nada foi entregue, e o alerta continua aberto. Quando o canal passa a existir, o que ainda está aberto e foi visto (`last_seen_at`) nas últimas `ALERT_RESUME_HOURS` volta para `pendente` |
-| `dispensado` | O alerta foi resolvido antes de a primeira entrega acontecer. Nada foi enviado, e nada será: não se avisa de um problema que já acabou |
+| `sem_canal` | Não há canal configurado. Nada foi entregue, e o alerta continua aberto. Quando algum canal passa a existir (Telegram, webhook ou ntfy), o que ainda está aberto e foi visto (`last_seen_at`) nas últimas `ALERT_RESUME_HOURS` volta para `pendente`, e o que ficou fora dessa janela vira `dispensado`. Reconhecer (`POST /api/alerts/ack`) um alerta `sem_canal` também o dispensa |
+| `dispensado` | O alerta foi resolvido antes de a primeira entrega acontecer, ou foi reconhecido sem canal para entregar (antes ou depois de o despachante achar a fila sem canal). Nada foi enviado, e nada será: não se avisa de um problema que já acabou ou que alguém já viu |
 
 ### Ciclo de vida do alerta
 
@@ -507,8 +507,9 @@ Um incidente é **um** registro. Enquanto a condição continua, a mesma linha �
   ocorrência abre um alerta novo, e na mesma transação o antigo vira `resolved`, com
   `resolved_at` no último momento em que a condição foi vista (`last_seen_at`) e o texto
   original. Ele não gera mensagem de recuperação: o incidente continua vivo na linha nova.
-  Cada chave tem no máximo uma linha não resolvida; na subida, o despachante fecha do mesmo
-  jeito as duplicatas gravadas antes desta regra e mantém só a mais recente.
+  Cada chave tem no máximo uma linha não resolvida, garantido no banco pelo índice único
+  parcial `uq_alerts_key_vivo` (migração 021): aberturas simultâneas da mesma chave gravam uma
+  linha só, e quem perde a corrida renotifica o incidente vivo.
 - Incidente novo dentro do `ALERT_COOLDOWN` do último aviso da chave é gravado na hora, para o
   painel mostrar, e o aviso no canal espera o cooldown vencer. Resolvido antes disso, vira `dispensado`.
 - A mensagem de recuperação é uma linha própria, de chave `<chave>:recuperacao`, que **nasce

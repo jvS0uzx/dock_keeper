@@ -13,6 +13,7 @@ import { ALL_SITES, useSiteScope } from './ui/site-scope-context';
 import Select from './ui/Select';
 import logo from '../assets/dockkeeper.png';
 import { POLL } from '../lib/polling';
+import { rotuloDaVersao } from '../lib/format';
 
 interface SidebarProps {
   activeTab: string;
@@ -190,7 +191,7 @@ const Sidebar = ({ activeTab, setActiveTab, panel, setPanel }: SidebarProps) => 
             </button>
           )}
         </div>
-        <div className="eyebrow mt-3 text-center">v{__APP_VERSION__}</div>
+        <div className="eyebrow mt-3 text-center">{rotuloDaVersao(__APP_VERSION__)}</div>
       </div>
     </aside>
   );

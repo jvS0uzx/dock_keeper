@@ -103,26 +103,26 @@ func (c Config) serversHandler(w http.ResponseWriter, r *http.Request) {
 			req.Port = ssh.DefaultPort
 		}
 
-		dono, existe, err := database.DonoDoEndereco(req.HostIP, req.SiteID, "")
-		if err != nil {
-			log.Printf("[API] erro ao conferir o dono de %s: %v", req.HostIP, err)
-			writeError(w, http.StatusInternalServerError, "falha ao conferir se o endereço já está em uso")
-			return
-		}
-		if existe {
-			writeError(w, http.StatusConflict,
-				"o endereço "+req.HostIP+" já pertence ao servidor "+dono.Descricao()+
-					"; renomeie o servidor existente em vez de cadastrar outro")
-			return
-		}
-
 		server := database.Server{
 			HostIP: req.HostIP, Name: req.Name, User: req.User, Port: req.Port,
 			CollectNginx: req.CollectNginx, SiteID: req.SiteID,
 		}
-		if err := database.DB.Create(&server).Error; err != nil {
-			log.Printf("[API] erro ao cadastrar servidor %s: %v", req.HostIP, err)
-			writeError(w, http.StatusInternalServerError, "falha ao cadastrar servidor")
+		err := database.TransacaoComTrava(r.Context(), database.TravaDeEnderecos, func(tx *gorm.DB) error {
+			dono, existe, err := database.DonoDoEndereco(tx, req.HostIP, req.SiteID, "")
+			if err != nil {
+				return falhou("falha ao conferir se o endereço já está em uso", err)
+			}
+			if existe {
+				return recusar("o endereço " + req.HostIP + " já pertence ao servidor " + dono.Descricao() +
+					"; renomeie o servidor existente em vez de cadastrar outro")
+			}
+			if err := tx.Create(&server).Error; err != nil {
+				return falhou("falha ao cadastrar servidor", err)
+			}
+			return nil
+		})
+		if err != nil {
+			responderErroDeEscrita(w, err, "erro ao cadastrar servidor "+req.HostIP, "falha ao cadastrar servidor")
 			return
 		}
 
@@ -202,33 +202,16 @@ func (c Config) patchServer(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	for _, alias := range aliases {
-		dono, existe, err := database.DonoDoEndereco(alias, server.SiteID, server.ID)
-		if err != nil {
-			log.Printf("[API] erro ao conferir o dono de %s: %v", alias, err)
-			writeError(w, http.StatusInternalServerError, "falha ao conferir se o endereço já está em uso")
-			return
-		}
-		if existe {
-			writeError(w, http.StatusConflict,
-				"o endereço "+alias+" já pertence ao servidor "+dono.Descricao())
-			return
-		}
-	}
-
 	updates := map[string]any{}
+	nome := ""
 	if req.Name != nil {
-		nome := strings.TrimSpace(*req.Name)
+		nome = strings.TrimSpace(*req.Name)
 		if nome == "" {
 			writeError(w, http.StatusBadRequest, "name é obrigatório")
 			return
 		}
 		if len([]rune(nome)) > 64 {
 			writeError(w, http.StatusBadRequest, "name passa de 64 caracteres")
-			return
-		}
-		if nomeEmUsoNaUnidade(nome, server.SiteID, server.ID) {
-			writeError(w, http.StatusConflict, "já existe um servidor com esse nome nesta unidade")
 			return
 		}
 		updates["name"] = nome
@@ -271,19 +254,39 @@ func (c Config) patchServer(w http.ResponseWriter, r *http.Request) {
 		updates["behind_lb"] = *behindLB
 	}
 
-	if len(updates) > 0 {
-		if err := database.DB.Model(&server).Updates(updates).Error; err != nil {
-			log.Printf("[API] erro ao atualizar servidor %s: %v", id, err)
-			writeError(w, http.StatusInternalServerError, "falha ao atualizar servidor")
-			return
+	gravar := func(tx *gorm.DB) error {
+		for _, alias := range aliases {
+			dono, existe, err := database.DonoDoEndereco(tx, alias, server.SiteID, server.ID)
+			if err != nil {
+				return falhou("falha ao conferir se o endereço já está em uso", err)
+			}
+			if existe {
+				return recusar("o endereço " + alias + " já pertence ao servidor " + dono.Descricao())
+			}
 		}
+		if req.Name != nil && nomeEmUsoNaUnidade(tx, nome, server.SiteID, server.ID) {
+			return recusar("já existe um servidor com esse nome nesta unidade")
+		}
+		if len(updates) > 0 {
+			if err := tx.Model(&server).Updates(updates).Error; err != nil {
+				return falhou("falha ao atualizar servidor", err)
+			}
+		}
+		if req.Aliases != nil {
+			if err := database.SubstituirAliases(tx, server.ID, aliases); err != nil {
+				return falhou("falha ao gravar os endereços do servidor", err)
+			}
+		}
+		return nil
 	}
 	if req.Aliases != nil {
-		if err := database.SubstituirAliases(server.ID, aliases); err != nil {
-			log.Printf("[API] erro ao substituir os aliases do servidor %s: %v", id, err)
-			writeError(w, http.StatusInternalServerError, "falha ao gravar os endereços do servidor")
-			return
-		}
+		err = database.TransacaoComTrava(r.Context(), database.TravaDeEnderecos, gravar)
+	} else {
+		err = database.DB.WithContext(r.Context()).Transaction(gravar)
+	}
+	if err != nil {
+		responderErroDeEscrita(w, err, "erro ao atualizar servidor "+id, "falha ao atualizar servidor")
+		return
 	}
 
 	if err := database.DB.Where("id = ?", id).First(&server).Error; err != nil {
@@ -315,8 +318,8 @@ func lerBehindLB(bruto json.RawMessage) (*bool, bool, error) {
 	return &valor, false, nil
 }
 
-func nomeEmUsoNaUnidade(nome string, siteID *uint, exceto string) bool {
-	q := database.DB.Model(&database.Server{}).Where("name = ? AND id <> ?", nome, exceto)
+func nomeEmUsoNaUnidade(tx *gorm.DB, nome string, siteID *uint, exceto string) bool {
+	q := tx.Model(&database.Server{}).Where("name = ? AND id <> ?", nome, exceto)
 	if siteID == nil {
 		q = q.Where("site_id IS NULL")
 	} else {

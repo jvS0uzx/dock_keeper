@@ -4,7 +4,7 @@ import {
 } from 'recharts';
 import { AlertTriangle } from 'lucide-react';
 import type { Annotation, HistoryPoint } from '../../lib/api';
-import { formatDateTime } from '../../lib/format';
+import { formatDateTime, marcasDoEixoDeTempo, rotuloDeTempo } from '../../lib/format';
 import { ehTaxa, formatarPorUnidade } from '../../lib/metrics';
 
 interface MetricChartProps {
@@ -16,17 +16,6 @@ interface MetricChartProps {
   error?: string | null;
   emptyMessage?: string;
 }
-
-const DAY_MS = 24 * 60 * 60 * 1000;
-
-const tickFormatter = (spanMs: number) => (ms: number) => {
-  const d = new Date(ms);
-  if (spanMs > 3 * DAY_MS) return d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' });
-  if (spanMs > DAY_MS) {
-    return d.toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  }
-  return d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-};
 
 interface MarkerProps {
   viewBox?: { x?: number; y?: number };
@@ -68,8 +57,10 @@ const MetricChart = ({
   }
 
   const data = points.map((p) => ({ t: new Date(p.ts).getTime(), value: Number(p.value.toFixed(2)) }));
-  const spanMs = data[data.length - 1].t - data[0].t;
-  const formatTick = tickFormatter(spanMs);
+  const inicio = data[0].t;
+  const fim = data[data.length - 1].t;
+  const formatTick = rotuloDeTempo(fim - inicio);
+  const marcas = marcasDoEixoDeTempo(inicio, fim);
 
   return (
     <ResponsiveContainer width="100%" height="100%">
@@ -87,6 +78,7 @@ const MetricChart = ({
           scale="time"
           domain={['dataMin', 'dataMax']}
           tickFormatter={formatTick}
+          {...(marcas ? { ticks: marcas, interval: 0 } : {})}
           tick={{ fill: 'var(--color-text-faint)', fontSize: 11 }}
           tickLine={false}
           axisLine={false}

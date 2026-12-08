@@ -419,6 +419,42 @@ const handleUnauthorized = (usedSession: boolean) => {
   window.dispatchEvent(new CustomEvent(SESSION_EXPIRED_EVENT));
 };
 
+export class ErroDaApi extends Error {
+  status: number;
+
+  constructor(mensagem: string, status: number) {
+    super(mensagem);
+    this.name = 'ErroDaApi';
+    this.status = status;
+  }
+}
+
+const LIMITE_DO_CORPO_LEGIVEL = 300;
+
+const campoErroDoJson = (corpo: string): string => {
+  try {
+    const erro = (JSON.parse(corpo) as { error?: unknown } | null)?.error;
+    return typeof erro === 'string' ? erro.trim() : '';
+  } catch {
+    return '';
+  }
+};
+
+const mensagemDoCorpo = (corpo: string, status: number): string => {
+  const doJson = campoErroDoJson(corpo);
+  if (doJson) return doJson;
+  const texto = corpo.trim();
+  if (texto && texto.length <= LIMITE_DO_CORPO_LEGIVEL && !/^[{[<]/.test(texto)) return texto;
+  return `Falha na API (HTTP ${status})`;
+};
+
+export const erroDaResposta = async (res: Response): Promise<ErroDaApi> => {
+  const corpo = await res.text().catch(() => '');
+  return new ErroDaApi(mensagemDoCorpo(corpo, res.status), res.status);
+};
+
+export const PRONTIDAO_MUDOU = 'dockkeeper:prontidao-mudou';
+
 const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
   const headers = new Headers(init.headers);
   const { usedSession } = authHeader(headers);
@@ -427,7 +463,7 @@ const request = async <T>(path: string, init: RequestInit = {}): Promise<T> => {
   const res = await fetch(apiBase() + path, { ...init, headers });
   if (!res.ok) {
     if (res.status === 401) handleUnauthorized(usedSession);
-    throw new Error((await res.text()) || `HTTP ${res.status}`);
+    throw await erroDaResposta(res);
   }
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
@@ -449,14 +485,8 @@ export const openStream = async (
 
 const asArray = <T>(data: unknown): T[] => (Array.isArray(data) ? (data as T[]) : []);
 
-export const apiErrorMessage = (err: unknown, fallback: string): string => {
-  try {
-    const message = (JSON.parse((err as Error).message) as { error?: unknown }).error;
-    return typeof message === 'string' && message ? message : fallback;
-  } catch {
-    return fallback;
-  }
-};
+export const apiErrorMessage = (err: unknown, fallback: string): string =>
+  err instanceof ErroDaApi && err.message ? err.message : fallback;
 
 export type AlertStatus = 'open' | 'acked' | 'resolved';
 export type AlertDelivery = 'pendente' | 'enviado' | 'falhou' | 'sem_canal' | 'dispensado';
@@ -912,7 +942,7 @@ export const api = {
     const res = await fetch(`${apiBase()}/api/floorplans`, { method: 'POST', body: form, headers });
     if (!res.ok) {
       if (res.status === 401) handleUnauthorized(usedSession);
-      throw new Error((await res.text()) || `HTTP ${res.status}`);
+      throw await erroDaResposta(res);
     }
     return (await res.json()) as FloorPlan;
   },
@@ -924,7 +954,7 @@ export const api = {
     const res = await fetch(`${apiBase()}/api/floorplans/${id}/image`, { headers, signal });
     if (!res.ok) {
       if (res.status === 401) handleUnauthorized(usedSession);
-      throw new Error(`HTTP ${res.status}`);
+      throw await erroDaResposta(res);
     }
     return URL.createObjectURL(await res.blob());
   },

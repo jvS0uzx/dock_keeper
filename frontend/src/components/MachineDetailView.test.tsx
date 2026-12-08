@@ -6,6 +6,7 @@ import { NavigationContext } from './ui/navigation-context';
 import { CATALOGO } from '../test/catalogo';
 import { DialogContext } from './ui/dialog-context';
 import { SessionContext, type SessionState } from './ui/session-context';
+import { erroDaApi } from '../test/erroDaApi';
 
 const leitor: SessionState = {
   username: 'l',
@@ -66,7 +67,7 @@ vi.mock('../lib/api', async (importOriginal) => ({
   api,
 }));
 
-const falha = (mensagem: string) => new Error(JSON.stringify({ error: mensagem }));
+const falha = (mensagem: string) => erroDaApi(mensagem);
 
 beforeEach(() => {
   api.liveMetrics.mockReset().mockResolvedValue({ servers: [maquina], containers: [], load_balancing: [] });

@@ -6,6 +6,7 @@ import ServersView from './ServersView';
 import { DialogContext, type DialogApi } from './ui/dialog-context';
 import { SessionContext, type SessionState } from './ui/session-context';
 import type { SiteAccess } from '../lib/session';
+import { erroDaApi } from '../test/erroDaApi';
 
 const cadastrados = [
   { id: 'a', name: 'vps-app', host_ip: '10.0.0.1', user: 'root', port: 22, created_at: '' },
@@ -83,7 +84,7 @@ describe('renomear servidor pela tela de Servidores', () => {
     renderizar();
     (dialogo.prompt as ReturnType<typeof vi.fn>).mockResolvedValue('vps-banco');
     api.renameServer.mockRejectedValue(
-      new Error(JSON.stringify({ error: 'já existe um servidor com esse nome nesta unidade' })),
+      erroDaApi('já existe um servidor com esse nome nesta unidade'),
     );
 
     const linha = await linhaDe('vps-app');

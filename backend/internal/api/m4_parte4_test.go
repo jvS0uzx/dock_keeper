@@ -77,13 +77,13 @@ func TestIngestaoAcimaDoTetoRecebe429(t *testing.T) {
 		t.Error("a recusa por taxa não traz Retry-After")
 	}
 
-	ingestLimiter.mu.Lock()
-	ingestLimiter.now = func() time.Time { return time.Now().Add(2 * time.Minute) }
-	ingestLimiter.mu.Unlock()
+	limitadorDeIngestao().mu.Lock()
+	limitadorDeIngestao().now = func() time.Time { return time.Now().Add(2 * time.Minute) }
+	limitadorDeIngestao().mu.Unlock()
 	t.Cleanup(func() {
-		ingestLimiter.mu.Lock()
-		ingestLimiter.now = time.Now
-		ingestLimiter.mu.Unlock()
+		limitadorDeIngestao().mu.Lock()
+		limitadorDeIngestao().now = time.Now
+		limitadorDeIngestao().mu.Unlock()
 	})
 
 	if rec := enviarComCredencial(t, "/api/ingest/metrics", corpo, cred); rec.Code != http.StatusOK {
@@ -96,9 +96,9 @@ func TestEnrollAcimaDoTetoRecebe429(t *testing.T) {
 	t.Setenv("INGEST_RATE_MAX_ENROLL", "2")
 	t.Setenv("INGEST_RATE_WINDOW", "1m")
 
-	ingestLimiter.mu.Lock()
-	delete(ingestLimiter.failures, "enroll-ip:192.0.2.1")
-	ingestLimiter.mu.Unlock()
+	limitadorDeIngestao().mu.Lock()
+	delete(limitadorDeIngestao().failures, "enroll-ip:192.0.2.1")
+	limitadorDeIngestao().mu.Unlock()
 
 	var ultimo *httptest.ResponseRecorder
 	for range 3 {

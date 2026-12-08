@@ -8,6 +8,7 @@ import { DialogContext, type DialogApi } from './ui/dialog-context';
 import { NavigationContext } from './ui/navigation-context';
 import { SessionContext, type SessionState } from './ui/session-context';
 import { SiteScopeContext, type SiteScopeState } from './ui/site-scope-context';
+import { erroDaApi } from '../test/erroDaApi';
 
 const base = {
   uptime: 10,
@@ -263,7 +264,7 @@ describe('marcar máquina como atrás do balanceador', () => {
 describe('cadastro de servidor com endereço repetido', () => {
   it('mostra a mensagem do backend no 409', async () => {
     api.createServer.mockRejectedValue(
-      new Error(JSON.stringify({ error: 'o endereço 203.0.113.39 já pertence a VPS-2 na unidade Matriz' })),
+      erroDaApi('o endereço 203.0.113.39 já pertence a VPS-2 na unidade Matriz'),
     );
     renderizar(<ServersView />);
 

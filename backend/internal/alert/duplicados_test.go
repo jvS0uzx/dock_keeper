@@ -31,6 +31,21 @@ func linhaAberta(t *testing.T, chave, texto string, visto time.Time) database.Al
 	return a
 }
 
+func semIndiceDeAlertaVivo(t *testing.T) {
+	t.Helper()
+
+	if err := database.DB.Exec("DROP INDEX IF EXISTS uq_alerts_key_vivo").Error; err != nil {
+		t.Fatalf("remover o índice de alerta vivo: %v", err)
+	}
+	t.Cleanup(func() {
+		database.DB.Where("key LIKE ?", prefixoFila+"%").Delete(&database.Alert{})
+		recriar := "CREATE UNIQUE INDEX IF NOT EXISTS uq_alerts_key_vivo ON alerts (key) WHERE status <> 'resolved'"
+		if err := database.DB.Exec(recriar).Error; err != nil {
+			t.Errorf("recriar o índice de alerta vivo: %v", err)
+		}
+	})
+}
+
 func TestIncidenteForaDaJanelaNaoDeixaODuploAberto(t *testing.T) {
 	setupFila(t)
 	t.Setenv("ALERT_RESUME_HOURS", "24")
@@ -68,6 +83,7 @@ func TestIncidenteForaDaJanelaNaoDeixaODuploAberto(t *testing.T) {
 
 func TestRecuperadoFechaTodasAsLinhasAbertasDaChave(t *testing.T) {
 	setupFila(t)
+	semIndiceDeAlertaVivo(t)
 	chave := prefixoFila + "duplo-recuperado"
 	base := time.Now().UTC().Add(-3 * time.Hour)
 	linhaAberta(t, chave, "[ALERTA] Container web está exited", base)
@@ -80,43 +96,5 @@ func TestRecuperadoFechaTodasAsLinhasAbertasDaChave(t *testing.T) {
 	}
 	if n := len(alertasDaChave(t, chave+sufixoRecuperacao)); n != 1 {
 		t.Errorf("%d aviso(s) de recuperação, esperado 1 para as duas linhas", n)
-	}
-}
-
-func TestDuplicadosAntigosFicamSoComOMaisRecente(t *testing.T) {
-	setupFila(t)
-	chave := prefixoFila + "duplo-legado"
-	outra := prefixoFila + "duplo-legado-outra"
-	base := time.Now().UTC().Add(-10 * 24 * time.Hour)
-
-	primeiro := linhaAberta(t, chave, "[ALERTA] primeiro", base)
-	segundo := linhaAberta(t, chave, "[ALERTA] segundo", base.Add(48*time.Hour))
-	database.DB.Model(&database.Alert{}).Where("id = ?", segundo.ID).Update("status", database.AlertStatusAcked)
-	recente := linhaAberta(t, chave, "[ALERTA] recente", base.Add(96*time.Hour))
-	sozinha := linhaAberta(t, outra, "[ALERTA] sem duplicata", base)
-
-	fecharDuplicados()
-
-	abertos := abertosDaChave(t, chave)
-	if len(abertos) != 1 || abertos[0].ID != recente.ID {
-		t.Fatalf("abertos da chave = %+v, esperado só o #%d, o mais recente", abertos, recente.ID)
-	}
-	for _, a := range []database.Alert{primeiro, segundo} {
-		var linha database.Alert
-		database.DB.First(&linha, a.ID)
-		if linha.Status != database.AlertStatusResolved || linha.ResolvedAt == nil || linha.ResolvedAt.Sub(*a.LastSeenAt).Abs() > time.Second {
-			t.Errorf("#%d ficou %s com resolved_at=%v, esperado resolved em %v", a.ID, linha.Status, linha.ResolvedAt, a.LastSeenAt)
-		}
-	}
-	if abertos := abertosDaChave(t, outra); len(abertos) != 1 || abertos[0].ID != sozinha.ID {
-		t.Errorf("a chave sem duplicata foi mexida: %+v", abertos)
-	}
-	if n := len(alertasDaChave(t, chave+sufixoRecuperacao)); n != 0 {
-		t.Errorf("%d aviso(s) de recuperação ao fechar duplicatas", n)
-	}
-
-	fecharDuplicados()
-	if abertos := abertosDaChave(t, chave); len(abertos) != 1 || abertos[0].ID != recente.ID {
-		t.Errorf("a segunda passada mudou o resultado: %+v", abertos)
 	}
 }
