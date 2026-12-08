@@ -188,10 +188,10 @@ const Select = ({
             maxHeight: MAX_LIST_HEIGHT,
             transform: rect.openUp ? 'translateY(-100%)' : undefined,
           }}
-          className="overflow-y-auto custom-scrollbar rounded-ctrl border border-line-hi bg-ink-800 shadow-pop z-[200]"
+          className="overflow-y-auto custom-scrollbar rounded-2xl border border-line-hi bg-ink-800 p-1 shadow-pop z-[200]"
         >
           {options.length === 0 && (
-            <li className="px-3.5 py-2.5 text-sm text-text-faint">Nenhuma opção</li>
+            <li className="px-3 py-2 text-sm text-text-faint">Nenhuma opção</li>
           )}
           {options.map((option, index) => {
             const isSelected = option.value === value;
@@ -203,7 +203,7 @@ const Select = ({
                 aria-selected={isSelected}
                 onPointerEnter={() => setActiveIndex(index)}
                 onClick={() => commit(index)}
-                className={`cursor-pointer px-3.5 py-2.5 text-sm transition-colors ${
+                className={`cursor-pointer rounded-xl px-3 py-2 text-sm ${
                   isSelected
                     ? 'font-medium text-accent'
                     : isActive

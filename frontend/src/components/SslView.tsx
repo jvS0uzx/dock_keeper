@@ -18,7 +18,7 @@ type Status = 'valid' | 'warning' | 'expired' | 'pending';
 const statusOf = (d: DomainItem): Status => {
   if (!d.last_check) return 'pending';
   if (!d.valid) return 'expired';
-  if (d.days_left <= 14) return 'warning';
+  if (d.days_left <= JANELA_DE_VENCIMENTO_DIAS) return 'warning';
   return 'valid';
 };
 
@@ -224,7 +224,7 @@ const SslView = () => {
   }[s]);
 
   const statusLabel = (s: Status) => ({
-    valid: 'Válido', warning: 'Expira breve', expired: 'Inválido', pending: 'Checando...',
+    valid: 'Válido', warning: 'Expirando', expired: 'Inválido', pending: 'Checando...',
   }[s]);
 
   const daysClass = (days: number) =>
@@ -265,12 +265,12 @@ const SslView = () => {
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6 stagger">
         {([
-          ['valid', 'Válidos', summary.valid, 'text-ok'],
-          ['warning', 'Expirando', summary.warning, 'text-warn'],
-          ['expired', 'Inválidos', summary.expired, 'text-crit'],
-          ['pending', 'Pendentes', summary.pending, 'text-info'],
+          ['validos', 'Válidos', summary.valid, 'text-ok'],
+          ['expirando', `Expirando em até ${JANELA_DE_VENCIMENTO_DIAS} dias`, summary.warning, 'text-warn'],
+          ['invalidos', 'Inválidos', summary.expired, 'text-crit'],
+          ['pendentes', 'Pendentes', summary.pending, 'text-info'],
         ] as const).map(([key, label, count, cls]) => (
-          <div key={key} className="stat-card">
+          <div key={key} data-testid={`resumo-${key}`} className="stat-card">
             <div className={`stat-value ${count > 0 ? cls : ''}`}>{count}</div>
             <div className="eyebrow mt-1.5">{label}</div>
           </div>
@@ -371,7 +371,7 @@ const SslView = () => {
                             {invalidReasonLabel(invalidReasonOf(domain))}
                           </span>
                           {domain.error_msg && (
-                            <p className="text-crit/70 text-[11px] leading-snug whitespace-normal" title={domain.error_msg}>
+                            <p className="text-crit text-[11px] leading-snug whitespace-normal" title={domain.error_msg}>
                               {domain.error_msg}
                             </p>
                           )}
@@ -390,10 +390,10 @@ const SslView = () => {
                     {canOperate && (
                       <td className="text-right">
                         <div className="flex items-center justify-end gap-1">
-                          <button onClick={() => recheckOne(domain.id)} disabled={busy[domain.id]} className="p-1.5 text-text-mut hover:text-accent hover:bg-accent/10 rounded-ctrl transition-colors disabled:opacity-40" title="Rechecar agora">
+                          <button onClick={() => recheckOne(domain.id)} disabled={busy[domain.id]} className="p-1.5 text-text-mut hover:text-accent hover:bg-accent/10 rounded-ctrl disabled:opacity-40" title="Rechecar agora">
                             <RefreshCw size={15} strokeWidth={1.75} className={busy[domain.id] ? 'animate-spin' : ''} />
                           </button>
-                          <button onClick={() => deleteDomain(domain.id)} className="p-1.5 text-text-mut hover:text-crit hover:bg-crit/10 rounded-ctrl transition-colors" title="Remover">
+                          <button onClick={() => deleteDomain(domain.id)} className="p-1.5 text-text-mut hover:text-crit hover:bg-crit/10 rounded-ctrl" title="Remover">
                             <Trash2 size={15} strokeWidth={1.75} />
                           </button>
                         </div>

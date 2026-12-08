@@ -454,7 +454,7 @@ const FloorPlanView = () => {
             </div>
           ) : (
             <div
-              className={`relative inline-block max-w-full rounded-ctrl transition-shadow ${
+              className={`relative inline-block max-w-full rounded-ctrl ${
                 draggingHost ? 'ring-2 ring-accent/60' : ''
               }`}
               onDragOver={(e) => {
@@ -487,7 +487,7 @@ const FloorPlanView = () => {
                   }`}
                 >
                   <span
-                    className={`w-4 h-4 rounded-full border-2 shadow-lg transition-shadow group-hover:ring-2 group-hover:ring-white/40 ${pinColor(pin)}`}
+                    className={`w-4 h-4 rounded-full border-2 shadow-lg group-hover:ring-2 group-hover:ring-white/40 ${pinColor(pin)}`}
                   />
                   <span className="px-1.5 py-0.5 rounded bg-ink-950/90 border border-line text-[10px] leading-none text-text-hi whitespace-nowrap shadow-md max-w-[140px] truncate">
                     {pinLabel(pin)}
@@ -536,7 +536,7 @@ const FloorPlanView = () => {
                   }}
                   onDragEnd={() => setDraggingHost('')}
                   onClick={() => setPendingHost(host.ip)}
-                  className={`text-left px-2 py-1.5 rounded-ctrl text-xs transition-colors border ${
+                  className={`text-left px-2 py-1.5 rounded-ctrl text-xs border ${
                     pendingHost === host.ip
                       ? 'border-accent/50 bg-accent/10 text-accent'
                       : 'border-transparent text-text-mut hover:bg-ink-850'

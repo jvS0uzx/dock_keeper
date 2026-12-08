@@ -109,8 +109,9 @@ const arrastar = (alvo: Element, dx: number) => {
 const nos = () => screen.getAllByTestId('no-do-diagrama');
 
 describe('CA14 TI-20 o desenho inteiro cabe na área', () => {
-  it('40 tabelas: o svg ocupa a área e o viewBox enquadra tudo', () => {
+  it('40 tabelas: o svg ocupa a área e Ver tudo enquadra tudo no viewBox', async () => {
     render(<EsquemaDiagrama esquema={esquema} />);
+    await botao('Ver tudo');
 
     expect(nos()).toHaveLength(40);
     expect(screen.getByTestId('area-do-diagrama').contains(tela())).toBe(true);
@@ -121,7 +122,7 @@ describe('CA14 TI-20 o desenho inteiro cabe na área', () => {
 });
 
 describe('CA15 TI-22 aproximar, afastar, arrastar e ajustar', () => {
-  it('botões Aproximar, Afastar e Ajustar', async () => {
+  it('botões Aproximar, Afastar, Tamanho de leitura e Ver tudo', async () => {
     render(<EsquemaDiagrama esquema={esquema} />);
     const inicial = vista();
 
@@ -130,7 +131,9 @@ describe('CA15 TI-22 aproximar, afastar, arrastar e ajustar', () => {
     await botao('Afastar');
     await botao('Afastar');
     expect(vista().largura).toBeGreaterThan(inicial.largura);
-    await botao('Ajustar ao desenho');
+    await botao('Tamanho de leitura');
+    esperarVista(inicial);
+    await botao('Ver tudo');
     esperarVista(enquadrada());
   });
 

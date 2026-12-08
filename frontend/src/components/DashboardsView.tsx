@@ -415,7 +415,7 @@ const DashboardsView = () => {
                   type="button"
                   aria-pressed={d.id === selectedId}
                   onClick={() => setSelectedId(d.id)}
-                  className={`rounded-[0.4rem] px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  className={`rounded-[0.4rem] px-3 py-1.5 text-xs font-semibold ${
                     d.id === selectedId ? 'bg-ink-750 text-text-hi' : 'text-text-mut hover:text-text-hi'
                   }`}
                 >

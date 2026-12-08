@@ -115,7 +115,7 @@ const MachineAdminPanel = ({ machine }: { machine: ServerLiveStat }) => {
                     aria-label={`Remover ${alias}`}
                     disabled={salvando}
                     onClick={() => removerAlias(alias)}
-                    className="rounded p-0.5 text-text-faint transition-colors hover:text-crit"
+                    className="rounded p-0.5 text-text-faint hover:text-crit"
                   >
                     <X size={13} strokeWidth={1.75} />
                   </button>

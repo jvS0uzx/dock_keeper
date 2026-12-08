@@ -12,6 +12,11 @@ abaixo dela são o histórico de entregas na `main` antes da numeração.
 
 ### Adicionado
 
+- Menu lateral com seções que abrem e fecham. A seção da tela atual fica
+  aberta, e a escolha é guardada no navegador.
+- Botões "Ver tudo" e "1:1" no diagrama do esquema.
+- Contagem de estações sem coleta, à parte dos servidores, na Visão geral e no
+  Monitor.
 - Migração 021: índice único parcial `uq_alerts_key_vivo` em `alerts(key)` para
   linhas fora de `resolved`. Antes de criar o índice, fecha as duplicatas vivas
   (fica a de maior id) e registra a contagem em `migracao_limpeza`.
@@ -36,6 +41,17 @@ abaixo dela são o histórico de entregas na `main` antes da numeração.
 
 ### Mudado
 
+- Visual do painel refeito pelos estilos compartilhados: botões em pílula,
+  superfícies com sombra e luz, tabelas sem linhas divisórias, rótulos sem
+  caixa alta e texto com contraste AA. Transições só em `transform`, e tudo
+  parado com movimento reduzido. Sem dependência nova.
+- O diagrama do esquema abre em tamanho de leitura (texto de 11 px ou mais), a
+  partir do começo do desenho; enquadrar tudo passou para o botão "Ver tudo",
+  que substitui "Ajustar ao desenho".
+- O Monitor mostra "servidores online" e "servidores sem coleta" sem contar
+  estações, os mesmos números da Visão geral.
+- SSL & Domínios chama de "Expirando" o certificado válido com até 30 dias
+  (antes, 14), a mesma conta da Visão geral.
 - A coleta (`stream_metrics.sh`) manda `docker_ok`, verdadeiro só quando o
   `docker ps -a` saiu com 0, e a inspeção traz `exit_code` e `restart_policy`.
 - A vigia de containers decide pelo nome: estado fora de `running` só abre
@@ -78,6 +94,9 @@ abaixo dela são o histórico de entregas na `main` antes da numeração.
 
 ### Corrigido
 
+- Menu lateral mudava de altura ao entrar em tela sem filtro de unidade: a lista
+  saltava e sobrava um vão abaixo de "Auditoria". O espaço do seletor agora fica
+  reservado.
 - O painel subido pelo Docker Compose não fazia login: a imagem gravava `/api` como base e as chamadas já levam `/api`, resultando em `/api/api/...`.
 - `container_down` de container removido do host fecha sozinho, com
   `[INFO] Container <nome> foi removido de <host>`, na primeira rodada do

@@ -289,7 +289,7 @@ const ServersView = () => {
                     <tr key={s.id} className="group">
                       <td
                         data-testid="servidor-nome"
-                        className="sticky left-0 z-10 bg-ink-900 font-medium text-text-hi shadow-[inset_-1px_0_0_var(--color-line),8px_0_8px_-8px_var(--color-ink-950)] transition-colors group-hover:bg-ink-850"
+                        className="sticky left-0 z-10 bg-ink-900 font-medium text-text-hi shadow-[inset_-1px_0_0_var(--color-line),8px_0_8px_-8px_var(--color-ink-950)] group-hover:bg-ink-850"
                       >
                         {s.name}
                       </td>

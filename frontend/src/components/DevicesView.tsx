@@ -147,7 +147,7 @@ const DevicesView = () => {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setKind(k)}
-                      className={`flex items-center justify-center gap-1.5 rounded-[0.4rem] px-2 py-2 text-xs font-semibold transition-colors ${
+                      className={`flex items-center justify-center gap-1.5 rounded-[0.4rem] px-2 py-2 text-xs font-semibold ${
                         active ? 'bg-ink-750 text-text-hi' : 'text-text-mut hover:text-text-hi'
                       }`}
                     >
@@ -281,7 +281,7 @@ const DevicesView = () => {
                           {!revoked && (
                             <button
                               onClick={() => handleRevoke(device)}
-                              className="inline-flex items-center gap-1.5 text-xs text-crit/80 hover:text-crit transition-colors"
+                              className="inline-flex items-center gap-1.5 text-xs text-crit hover:text-crit"
                             >
                               <Ban size={14} strokeWidth={1.75} />
                               Revogar

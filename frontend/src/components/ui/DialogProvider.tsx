@@ -99,7 +99,7 @@ export const DialogProvider = ({ children }: { children: ReactNode }) => {
               <button
                 onClick={() => settle(false)}
                 aria-label="Fechar"
-                className="text-text-faint transition-colors hover:text-text-hi"
+                className="text-text-faint hover:text-text-hi"
               >
                 <X size={18} strokeWidth={1.75} />
               </button>

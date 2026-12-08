@@ -128,7 +128,7 @@ export const ZOOM_MAXIMO = 8;
 export const ZOOM_MINIMO = 0.5;
 export const PASSO_DO_ZOOM = 1.25;
 
-export const vistaInicial = (desenho: Tamanho, area: Tamanho): Vista => {
+export const vistaInteira = (desenho: Tamanho, area: Tamanho): Vista => {
   if (area.largura <= 0 || area.altura <= 0) {
     return { x: 0, y: 0, largura: desenho.largura, altura: desenho.altura };
   }
@@ -138,14 +138,26 @@ export const vistaInicial = (desenho: Tamanho, area: Tamanho): Vista => {
   return { x: (desenho.largura - largura) / 2, y: (desenho.altura - altura) / 2, largura, altura };
 };
 
+export const vistaDeLeitura = (desenho: Tamanho, area: Tamanho): Vista => {
+  if (area.largura <= 0 || area.altura <= 0) return vistaInteira(desenho, area);
+  const inicio = (lado: number, visivel: number) => (lado <= visivel ? (lado - visivel) / 2 : 0);
+  return {
+    x: inicio(desenho.largura, area.largura),
+    y: inicio(desenho.altura, area.altura),
+    largura: area.largura,
+    altura: area.altura,
+  };
+};
+
 export const aproximar = (
   vista: Vista,
   fator: number,
   foco: { x: number; y: number },
   inicial: Vista,
+  maisAberta: Vista = inicial,
 ): Vista => {
   const minima = inicial.largura / ZOOM_MAXIMO;
-  const maxima = inicial.largura / ZOOM_MINIMO;
+  const maxima = maisAberta.largura / ZOOM_MINIMO;
   const largura = Math.min(Math.max(vista.largura / fator, minima), maxima);
   const razao = largura / vista.largura;
   return {

@@ -105,7 +105,6 @@ const Gauge = ({ value, title, detalhe }: { value: number | null; title: string;
             strokeLinecap="round"
             strokeDasharray={comprimento}
             strokeDashoffset={off}
-            style={{ transition: 'stroke-dashoffset 600ms cubic-bezier(0.4, 0, 0.2, 1)' }}
           />
         </svg>
         <div className="absolute inset-x-0 bottom-0 flex flex-col items-center">
@@ -328,7 +327,7 @@ const LoadBalancerFlow = ({
 
   return (
     <div className="panel p-6 mb-6 relative">
-      <div className="flex flex-wrap items-start justify-between gap-4 mb-8 pb-3 border-b border-line">
+      <div className="flex flex-wrap items-start justify-between gap-4 mb-8">
         <div className="flex flex-wrap items-center gap-4">
           <span className="eyebrow flex items-center gap-2">
             <Activity size={16} strokeWidth={1.75} className="text-accent" />
@@ -406,7 +405,7 @@ const LoadBalancerFlow = ({
                       strokeWidth="1.25"
                     />
                     {entrandoAnima && (
-                      <circle r="3" fill="var(--color-accent)">
+                      <circle className="fluxo-da-malha" r="3" fill="var(--color-accent)">
                         <animateMotion dur="1.1s" repeatCount="indefinite">
                           <mpath href={`#path-in-${li}`} />
                         </animateMotion>
@@ -434,7 +433,7 @@ const LoadBalancerFlow = ({
                           />
                           {anima &&
                             Array.from({ length: Math.min(aresta.reqs, 5) }).map((_, i) => (
-                              <circle key={`p-${li}-${ui}-${i}`} r="3" fill="var(--color-accent)">
+                              <circle key={`p-${li}-${ui}-${i}`} className="fluxo-da-malha" r="3" fill="var(--color-accent)">
                                 <animateMotion dur="1.5s" begin={`${i * 0.3}s`} repeatCount="indefinite">
                                   <mpath href={`#edge-${li}-${ui}`} />
                                 </animateMotion>
@@ -490,7 +489,7 @@ const LoadBalancerFlow = ({
                   style={{ top: yLb(li) - ALTURA_DO_ICONE / 2, transform: 'translateX(-50%)' }}
                 >
                   <div
-                    className={`w-14 h-14 rounded-card bg-ink-800 border flex items-center justify-center transition-colors ${
+                    className={`w-14 h-14 rounded-card bg-ink-800 border flex items-center justify-center ${
                       lb.potencial
                         ? 'border-dashed border-line opacity-70'
                         : recebendo
@@ -557,7 +556,7 @@ const LoadBalancerFlow = ({
                     <button
                       type="button"
                       onClick={() => abrirAssociacao(node.id)}
-                      className="w-fit text-[10px] text-warn transition-colors hover:text-accent-hi"
+                      className="w-fit text-[10px] text-warn hover:text-accent-hi"
                       title="Endereço que não bate com nenhum servidor cadastrado"
                     >
                       não cadastrado · associar
@@ -729,7 +728,7 @@ const LoadBalancerDashboard = ({
       </div>
 
       <div className="panel p-6 overflow-hidden">
-        <div className="flex items-center justify-between mb-4 border-b border-line pb-3">
+        <div className="flex items-center justify-between mb-4">
           <span className="eyebrow flex items-center gap-2">
             <Server size={16} strokeWidth={1.75} className="text-accent" />
             Comportamento por sistema (projetos)
@@ -911,7 +910,9 @@ export default function Dashboard() {
 
   const isUp = onlineServers.length > 0;
   const semColeta = servidoresSemColeta(scopedServers).length;
-  const offlineCount = soSemColeta ? semColeta : scopedServers.length - onlineServers.length;
+  const estacoes = scopedServers.filter((s) => s.kind === 'agent');
+  const estacoesSemColeta = estacoes.filter((s) => !s.online).length;
+  const servidoresOnline = onlineServers.filter((s) => s.kind !== 'agent').length;
 
   const mostrarTodos = () => {
     setSoSemColeta(false);
@@ -954,8 +955,6 @@ export default function Dashboard() {
           <Select ariaLabel="Filtrar por IP" options={vpsOptions} value={selectedServerId} onChange={selecionarServidor} />
         </div>
 
-        <div className="h-6 w-px bg-line" />
-
         <div className="flex items-center gap-3">
           <Clock size={16} strokeWidth={1.75} className="text-text-faint" />
           <span className="eyebrow">Histórico</span>
@@ -981,15 +980,29 @@ export default function Dashboard() {
                   {isUp ? 'Operacional' : 'Indisponível'}
                 </span>
               </div>
-              <div className="grid grid-cols-3 gap-4 mt-4">
-                <div>
-                  <div className={`stat-value ${isUp ? '' : 'text-crit'}`}>{onlineServers.length}</div>
-                  <div className="text-xs text-text-mut mt-1">hosts online</div>
+              <div className={`grid gap-4 mt-4 ${estacoes.length > 0 ? 'grid-cols-4' : 'grid-cols-3'}`}>
+                <div data-testid="monitor-servidores-online">
+                  <div className={`stat-value ${isUp ? '' : 'text-crit'}`}>{servidoresOnline}</div>
+                  <div className="text-xs text-text-mut mt-1">
+                    {servidoresOnline === 1 ? 'servidor online' : 'servidores online'}
+                  </div>
                 </div>
-                <div>
-                  <div className={`stat-value ${offlineCount > 0 ? 'text-crit' : 'text-text-faint'}`}>{offlineCount}</div>
-                  <div className="text-xs text-text-mut mt-1">hosts offline</div>
+                <div data-testid="monitor-servidores-sem-coleta">
+                  <div className={`stat-value ${semColeta > 0 ? 'text-crit' : 'text-text-faint'}`}>{semColeta}</div>
+                  <div className="text-xs text-text-mut mt-1">
+                    {semColeta === 1 ? 'servidor sem coleta' : 'servidores sem coleta'}
+                  </div>
                 </div>
+                {estacoes.length > 0 && (
+                  <div data-testid="monitor-estacoes-sem-coleta">
+                    <div className={`stat-value ${estacoesSemColeta > 0 ? 'text-warn' : 'text-text-faint'}`}>
+                      {estacoesSemColeta}
+                    </div>
+                    <div className="text-xs text-text-mut mt-1">
+                      {estacoesSemColeta === 1 ? 'estação sem coleta' : 'estações sem coleta'}
+                    </div>
+                  </div>
+                )}
                 <div>
                   <div className="stat-value">{filteredContainers.length}</div>
                   <div className="text-xs text-text-mut mt-1">containers ativos</div>
@@ -1025,7 +1038,7 @@ export default function Dashboard() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 md:gap-6">
             <div className="panel p-6 flex flex-col relative h-80 overflow-hidden">
-              <div className="flex items-center justify-between mb-4 border-b border-line pb-3">
+              <div className="flex items-center justify-between mb-4">
                 <span className="eyebrow">Consumo (ao vivo)</span>
                 <span className="badge badge-ok">
                   <span className="w-1.5 h-1.5 rounded-full bg-ok animate-pulse" />
@@ -1060,7 +1073,7 @@ export default function Dashboard() {
             </div>
 
             <div className="panel p-6 flex flex-col relative h-80 overflow-hidden">
-              <div className="flex items-center justify-between mb-4 border-b border-line pb-3">
+              <div className="flex items-center justify-between mb-4">
                 <span className="eyebrow">Espaço de disco ocupado</span>
                 <span className="text-[11px] text-text-faint mono-data">
                   {activeServer ? `${activeServer.host_ip} · ${historyRange}` : 'Cluster'}

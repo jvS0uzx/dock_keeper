@@ -44,9 +44,10 @@ describe('CA07 TI-13 Alertas abre na severidade clicada', () => {
 });
 
 describe('CA07 TI-13 Monitor abre filtrado nos servidores sem coleta', () => {
-  const offline = () => screen.getByText('hosts offline').previousElementSibling?.textContent;
+  const offline = () =>
+    screen.getByTestId('monitor-servidores-sem-coleta').querySelector('.stat-value')?.textContent;
 
-  it('conta 1, sem a estação, e Mostrar todos volta a 2', async () => {
+  it('conta 1, sem a estação, antes e depois de Mostrar todos', async () => {
     servirPainel();
     chegar('/dashboard?filtro=sem-coleta');
     renderNoPainel(<Dashboard />);
@@ -58,7 +59,7 @@ describe('CA07 TI-13 Monitor abre filtrado nos servidores sem coleta', () => {
     await mostrarTodos();
 
     expect(screen.queryByTestId('filtro-de-chegada')).toBeNull();
-    expect(offline()).toBe('2');
+    expect(offline()).toBe('1');
     expect(window.location.search).toBe('');
   });
 

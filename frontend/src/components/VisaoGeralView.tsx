@@ -4,7 +4,7 @@ import { BellRing, Box, CheckCircle2, Lock, ServerOff, type LucideIcon } from 'l
 import { api, type AlertItem, type DomainRecord, type LiveMetrics, type Readiness } from '../lib/api';
 import { POLL } from '../lib/polling';
 import { caminhoComFiltro, caminhoDaAba } from '../lib/rotas';
-import { SEVERIDADE, SEVERIDADES } from '../lib/severidade';
+import { SEVERIDADE, SEVERIDADES, type Severidade } from '../lib/severidade';
 import {
   FILTRO_PARADOS_COM_ALERTA,
   FILTRO_SEM_COLETA,
@@ -20,6 +20,13 @@ import LoadNotice from './ui/LoadNotice';
 import { useLoadStatus } from './ui/load-status';
 import { useNavigation } from './ui/navigation-context';
 import { useSiteScope } from './ui/site-scope-context';
+
+const TOM_DA_SEVERIDADE: Record<Severidade, string> = {
+  critical: 'text-crit',
+  high: 'text-high',
+  warning: 'text-warn',
+  info: 'text-info',
+};
 
 interface Leitura<T> {
   dado: T | null;
@@ -77,10 +84,12 @@ const Bloco = ({
   lastOk: Date | null;
   children: ReactNode;
 }) => (
-  <section data-testid={`bloco-${id}`} className="panel flex flex-col gap-3 p-5">
-    <div className="flex items-center gap-2">
-      <Icone size={16} strokeWidth={1.75} className="text-text-faint" />
-      <h2 className="eyebrow">{titulo}</h2>
+  <section data-testid={`bloco-${id}`} className="panel flex flex-col gap-4 p-5">
+    <div className="flex items-center gap-3">
+      <span className="raised flex h-8 w-8 shrink-0 items-center justify-center rounded-full">
+        <Icone size={15} strokeWidth={1.75} className="text-text-mut" />
+      </span>
+      <h2 className="text-sm font-semibold text-text-hi">{titulo}</h2>
     </div>
     <LoadNotice error={erro} lastOk={lastOk} />
     {children}
@@ -90,11 +99,13 @@ const Bloco = ({
 const Numero = ({
   id,
   valor,
+  tom = '',
   children,
   aoAbrir,
 }: {
   id: string;
   valor: number;
+  tom?: string;
   children: ReactNode;
   aoAbrir: () => void;
 }) => (
@@ -102,10 +113,10 @@ const Numero = ({
     type="button"
     data-testid={`numero-${id}`}
     onClick={aoAbrir}
-    className="panel-hover flex items-center gap-3 rounded-ctrl border border-line bg-ink-850 px-3 py-2 text-left"
+    className="panel-hover raised flex items-center gap-3 self-start rounded-full py-2.5 pl-5 pr-5 text-left"
   >
-    <span className="stat-value">{valor}</span>
-    <span className="text-xs text-text-mut">{children}</span>
+    <span className={`stat-value ${tom}`}>{valor}</span>
+    <span className="text-xs font-medium text-text-mut">{children}</span>
   </button>
 );
 
@@ -132,6 +143,7 @@ const Painel = ({ unidade }: { unidade: number | null }) => {
 
   const porSeveridade = alertas.dado === null ? null : alertasPorSeveridade(alertas.dado);
   const semColeta = metricas.dado === null ? null : servidoresSemColeta(metricas.dado.servers).length;
+  const estacoesSemColeta = metricas.dado?.servers.filter((s) => !s.online && s.kind === 'agent').length ?? 0;
   const parados =
     metricas.dado === null || alertas.dado === null
       ? null
@@ -195,9 +207,10 @@ const Painel = ({ unidade }: { unidade: number | null }) => {
                 key={s}
                 id={`alertas-${s}`}
                 valor={porSeveridade[s]}
+                tom={TOM_DA_SEVERIDADE[s]}
                 aoAbrir={() => abrir(caminhoComFiltro('alertas', { severidade: s }))}
               >
-                <span className={SEVERIDADE[s].classe}>{SEVERIDADE[s].rotulo}</span>
+                {SEVERIDADE[s].rotulo}
               </Numero>
             ))}
           </div>
@@ -207,16 +220,31 @@ const Painel = ({ unidade }: { unidade: number | null }) => {
       <Bloco id="servidores" titulo="Servidores sem coleta" Icone={ServerOff} erro={metricas.error} lastOk={metricas.lastOk}>
         {semColeta === null ? (
           metricas.error === null && <Lendo />
-        ) : semColeta === 0 ? (
-          <Frase>Todos os servidores estão coletando.</Frase>
         ) : (
-          <Numero
-            id="servidores"
-            valor={semColeta}
-            aoAbrir={() => abrir(caminhoComFiltro('dashboard', { filtro: FILTRO_SEM_COLETA }))}
-          >
-            {semColeta === 1 ? 'servidor sem coleta' : 'servidores sem coleta'}
-          </Numero>
+          <div className="flex flex-wrap items-center gap-2">
+            {semColeta === 0 ? (
+              <Frase>Todos os servidores estão coletando.</Frase>
+            ) : (
+              <Numero
+                id="servidores"
+                valor={semColeta}
+                tom="text-crit"
+                aoAbrir={() => abrir(caminhoComFiltro('dashboard', { filtro: FILTRO_SEM_COLETA }))}
+              >
+                {semColeta === 1 ? 'servidor sem coleta' : 'servidores sem coleta'}
+              </Numero>
+            )}
+            {estacoesSemColeta > 0 && (
+              <Numero
+                id="estacoes"
+                valor={estacoesSemColeta}
+                tom="text-text-mut"
+                aoAbrir={() => abrir(caminhoDaAba('stations'))}
+              >
+                {estacoesSemColeta === 1 ? 'estação sem coleta' : 'estações sem coleta'}
+              </Numero>
+            )}
+          </div>
         )}
       </Bloco>
 
@@ -235,6 +263,7 @@ const Painel = ({ unidade }: { unidade: number | null }) => {
           <Numero
             id="containers"
             valor={parados}
+            tom="text-crit"
             aoAbrir={() => abrir(caminhoComFiltro('containers', { filtro: FILTRO_PARADOS_COM_ALERTA }))}
           >
             {parados === 1 ? 'container parado com alerta aberto' : 'containers parados com alerta aberto'}
@@ -257,6 +286,7 @@ const Painel = ({ unidade }: { unidade: number | null }) => {
           <Numero
             id="certificados"
             valor={aVencer}
+            tom="text-warn"
             aoAbrir={() => abrir(caminhoComFiltro('ssl', { filtro: FILTRO_VENCEM_EM_30_DIAS }))}
           >
             {`vencem em até ${JANELA_DE_VENCIMENTO_DIAS} dias`}

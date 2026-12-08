@@ -89,7 +89,7 @@ describe('CA08 TI-14 nada está errado', () => {
     expect(painel.de('/api/readyz').length).toBeGreaterThan(0);
     expect(screen.getByTestId('bloco-alertas')).toBeTruthy();
     expect(screen.queryByTestId('nada-fora-do-normal')).toBeNull();
-    expect(screen.queryAllByTestId(/^numero-/)).toHaveLength(0);
+    expect(screen.queryAllByTestId(/^numero-/).map((el) => el.dataset.testid)).toEqual(['numero-estacoes']);
   });
 });
 

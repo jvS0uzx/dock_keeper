@@ -518,7 +518,7 @@ const BancosView = () => {
                 type="button"
                 onClick={fecharDetalhe}
                 aria-label="Fechar detalhe"
-                className="shrink-0 text-text-faint transition-colors hover:text-text-hi"
+                className="shrink-0 text-text-faint hover:text-text-hi"
               >
                 <X size={18} strokeWidth={1.75} />
               </button>

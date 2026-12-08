@@ -265,7 +265,7 @@ const MachineDetailView = ({ serverId }: MachineDetailViewProps) => {
   const backButton = (
     <button
       onClick={goBack}
-      className="flex items-center gap-2 text-xs font-semibold text-text-mut hover:text-text-hi transition-colors"
+      className="flex items-center gap-2 text-xs font-semibold text-text-mut hover:text-text-hi"
     >
       <ArrowLeft size={14} strokeWidth={1.75} />
       Voltar

@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest';
 
-import { PASSO_DO_ZOOM, ZOOM_MAXIMO, ZOOM_MINIMO, aproximar, deslocar, pontoNoDesenho, vistaInicial } from './erd';
+import { PASSO_DO_ZOOM, ZOOM_MAXIMO, ZOOM_MINIMO, aproximar, deslocar, pontoNoDesenho, vistaInteira } from './erd';
 
 const area = { largura: 1000, altura: 500 };
 const inicial = { x: 0, y: -400, largura: 4000, altura: 2000 };
 
 describe('CA14 TI-20 vista inicial', () => {
   it('desenho grande cabe inteiro, na proporção da área', () => {
-    expect(vistaInicial({ largura: 4000, altura: 1200 }, area)).toEqual(inicial);
+    expect(vistaInteira({ largura: 4000, altura: 1200 }, area)).toEqual(inicial);
   });
 
   it('desenho pequeno fica centrado, sem ampliar', () => {
-    expect(vistaInicial({ largura: 300, altura: 200 }, area)).toEqual({ x: -350, y: -150, largura: 1000, altura: 500 });
+    expect(vistaInteira({ largura: 300, altura: 200 }, area)).toEqual({ x: -350, y: -150, largura: 1000, altura: 500 });
   });
 
   it('área sem medida devolve o desenho', () => {
-    expect(vistaInicial({ largura: 4000, altura: 1200 }, { largura: 0, altura: 0 })).toEqual({ x: 0, y: 0, largura: 4000, altura: 1200 });
+    expect(vistaInteira({ largura: 4000, altura: 1200 }, { largura: 0, altura: 0 })).toEqual({ x: 0, y: 0, largura: 4000, altura: 1200 });
   });
 });
 

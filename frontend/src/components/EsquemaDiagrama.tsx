@@ -25,7 +25,8 @@ import {
   pontoNoDesenho,
   schemaPadrao,
   schemasDoEsquema,
-  vistaInicial,
+  vistaDeLeitura,
+  vistaInteira,
   type ArestaDoDiagrama,
   type EsquemaDaBase,
   type LayoutDoDiagrama,
@@ -48,6 +49,9 @@ const formatarBytes = (bytes: number | null | undefined): string => {
 
 const formatarInteiro = (valor: number | null | undefined): string =>
   valor === null || valor === undefined ? TRAVESSAO : String(valor);
+
+const caber = (texto: string, maximo: number): string =>
+  texto.length <= maximo ? texto : `${texto.slice(0, maximo - 1)}…`;
 
 const caminhoDaAresta = (aresta: ArestaDoDiagrama): string => {
   const [inicio, primeiro, segundo, fim] = aresta.pontos;
@@ -110,12 +114,13 @@ const NoDaTabela = ({
         }
       }}
     >
+      {no.tabela.length > 23 && <title>{no.tabela}</title>}
       <rect
         x={no.x}
         y={no.y}
         width={no.largura}
         height={no.altura}
-        rx="8"
+        rx="12"
         fill="var(--color-ink-850)"
         stroke={borda}
         strokeWidth={emFoco ? 2 : 1}
@@ -124,11 +129,11 @@ const NoDaTabela = ({
         x={no.x + 12}
         y={no.y + 21}
         fill="var(--color-text-hi)"
-        fontSize="12"
+        fontSize="13"
         fontWeight="600"
         fontFamily="var(--font-mono)"
       >
-        {no.tabela}
+        {caber(no.tabela, 23)}
       </text>
       {no.colunas.map((coluna, indice) => {
         const y = no.y + ALTURA_DO_CABECALHO + indice * ALTURA_DA_COLUNA + 12;
@@ -138,17 +143,17 @@ const NoDaTabela = ({
               x={no.x + 12}
               y={y}
               fill={coluna.primaria ? 'var(--color-text-hi)' : 'var(--color-text-mut)'}
-              fontSize="10"
+              fontSize="11"
               fontFamily="var(--font-mono)"
             >
-              {coluna.nome}
+              {caber(coluna.nome, 24)}
             </text>
             <text
               x={no.x + no.largura - 12}
               y={y}
               textAnchor="end"
               fill={coluna.primaria ? 'var(--color-accent)' : 'var(--color-text-faint)'}
-              fontSize="9"
+              fontSize="11"
               fontFamily="var(--font-mono)"
             >
               {coluna.primaria ? 'PK' : coluna.estrangeira ? 'FK' : ''}
@@ -161,7 +166,7 @@ const NoDaTabela = ({
           x={no.x + 12}
           y={no.y + ALTURA_DO_CABECALHO + no.colunas.length * ALTURA_DA_COLUNA + 4}
           fill="var(--color-text-faint)"
-          fontSize="9"
+          fontSize="11"
         >
           {`mais ${no.colunasOcultas} chave(s)`}
         </text>
@@ -193,7 +198,8 @@ const VistaDoDiagrama = ({
 }) => {
   const areaRef = useRef<HTMLDivElement>(null);
   const [area, setArea] = useState<Tamanho>({ largura: 0, altura: 0 });
-  const inicial = useMemo(() => vistaInicial(layout, area), [layout, area]);
+  const inicial = useMemo(() => vistaDeLeitura(layout, area), [layout, area]);
+  const inteira = useMemo(() => vistaInteira(layout, area), [layout, area]);
   const [vista, setVista] = useState<Vista>(inicial);
   const [inicialAplicada, setInicialAplicada] = useState(inicial);
   const arrasto = useRef<Arrasto | null>(null);
@@ -230,13 +236,14 @@ const VistaDoDiagrama = ({
       const fator = evento.deltaY < 0 ? PASSO_DO_ZOOM : 1 / PASSO_DO_ZOOM;
       const px = evento.clientX - caixa.left;
       const py = evento.clientY - caixa.top;
-      setVista((atual) => aproximar(atual, fator, pontoNoDesenho(atual, area, px, py), inicial));
+      setVista((atual) => aproximar(atual, fator, pontoNoDesenho(atual, area, px, py), inicial, inteira));
     };
     elemento.addEventListener('wheel', aoRolar, { passive: false });
     return () => elemento.removeEventListener('wheel', aoRolar);
-  }, [area, inicial]);
+  }, [area, inicial, inteira]);
 
-  const zoomNoCentro = (fator: number) => setVista((atual) => aproximar(atual, fator, centroDa(atual), inicial));
+  const zoomNoCentro = (fator: number) =>
+    setVista((atual) => aproximar(atual, fator, centroDa(atual), inicial, inteira));
 
   const aoApertar = (evento: EventoDePonteiro<SVGSVGElement>) => {
     if (evento.button !== 0) return;
@@ -266,41 +273,13 @@ const VistaDoDiagrama = ({
   };
 
   return (
-    <div
-      ref={areaRef}
-      data-testid="area-do-diagrama"
-      className="panel relative h-[60vh] min-h-[320px] min-w-0 flex-1 overflow-hidden"
-    >
-      <svg
-        data-testid="tela-do-diagrama"
-        viewBox={`${vista.x} ${vista.y} ${vista.largura} ${vista.altura}`}
-        width="100%"
-        height="100%"
-        preserveAspectRatio="xMidYMid meet"
-        role="img"
-        aria-label={rotulo}
-        className="block cursor-grab touch-none select-none active:cursor-grabbing"
-        onPointerDown={aoApertar}
-        onPointerMove={aoMover}
-        onPointerUp={aoSoltar}
-        onPointerCancel={aoSoltar}
-        onClickCapture={(evento) => {
-          if (!arrastou.current) return;
-          arrastou.current = false;
-          evento.stopPropagation();
-        }}
-        onDoubleClick={(evento) => {
-          if ((evento.target as Element).closest('[data-tabela]') === null) setVista(inicial);
-        }}
-      >
-        {children}
-      </svg>
-      <div className="absolute right-2 top-2 flex gap-1">
+    <div className="panel flex h-[60vh] min-h-[320px] min-w-0 flex-1 flex-col overflow-hidden">
+      <div className="flex flex-wrap justify-end gap-1.5 p-2">
         <button
           type="button"
           aria-label="Aproximar"
           title="Aproximar"
-          className="btn btn-ghost btn-sm bg-ink-900"
+          className="btn btn-ghost btn-sm"
           onClick={() => zoomNoCentro(PASSO_DO_ZOOM)}
         >
           <ZoomIn size={14} strokeWidth={1.75} />
@@ -309,20 +288,50 @@ const VistaDoDiagrama = ({
           type="button"
           aria-label="Afastar"
           title="Afastar"
-          className="btn btn-ghost btn-sm bg-ink-900"
+          className="btn btn-ghost btn-sm"
           onClick={() => zoomNoCentro(1 / PASSO_DO_ZOOM)}
         >
           <ZoomOut size={14} strokeWidth={1.75} />
         </button>
         <button
           type="button"
-          aria-label="Ajustar ao desenho"
-          title="Ajustar ao desenho"
-          className="btn btn-ghost btn-sm bg-ink-900"
+          aria-label="Tamanho de leitura"
+          title="Tamanho de leitura"
+          className="btn btn-ghost btn-sm mono-data"
           onClick={() => setVista(inicial)}
         >
-          <Maximize size={14} strokeWidth={1.75} />
+          1:1
         </button>
+        <button type="button" className="btn btn-primary btn-sm" onClick={() => setVista(inteira)}>
+          <Maximize size={14} strokeWidth={1.75} />
+          Ver tudo
+        </button>
+      </div>
+      <div ref={areaRef} data-testid="area-do-diagrama" className="min-h-0 flex-1 overflow-hidden">
+        <svg
+          data-testid="tela-do-diagrama"
+          viewBox={`${vista.x} ${vista.y} ${vista.largura} ${vista.altura}`}
+          width="100%"
+          height="100%"
+          preserveAspectRatio="xMidYMid meet"
+          role="img"
+          aria-label={rotulo}
+          className="block cursor-grab touch-none select-none active:cursor-grabbing"
+          onPointerDown={aoApertar}
+          onPointerMove={aoMover}
+          onPointerUp={aoSoltar}
+          onPointerCancel={aoSoltar}
+          onClickCapture={(evento) => {
+            if (!arrastou.current) return;
+            arrastou.current = false;
+            evento.stopPropagation();
+          }}
+          onDoubleClick={(evento) => {
+            if ((evento.target as Element).closest('[data-tabela]') === null) setVista(inicial);
+          }}
+        >
+          {children}
+        </svg>
       </div>
     </div>
   );
@@ -513,7 +522,7 @@ const EsquemaDiagrama = ({
                   y={aresta.rotuloY}
                   textAnchor="middle"
                   fill="var(--color-text-mut)"
-                  fontSize="9"
+                  fontSize="11"
                   fontFamily="var(--font-mono)"
                   stroke="var(--color-ink-900)"
                   strokeWidth="3"

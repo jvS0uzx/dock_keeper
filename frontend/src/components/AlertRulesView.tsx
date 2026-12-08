@@ -319,7 +319,7 @@ const AlertRulesView = () => {
                         <td className="text-right">
                           <button
                             onClick={() => handleDelete(rule)}
-                            className="inline-flex items-center gap-1.5 text-xs text-crit/80 hover:text-crit transition-colors"
+                            className="inline-flex items-center gap-1.5 text-xs text-crit hover:text-crit"
                           >
                             <Trash2 size={14} strokeWidth={1.75} />
                             Remover

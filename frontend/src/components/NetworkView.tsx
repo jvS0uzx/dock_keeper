@@ -109,7 +109,7 @@ const PainelDoHost = ({ host, local, onClose }: { host: NetworkHostView; local: 
               type="button"
               onClick={onClose}
               aria-label="Fechar detalhe"
-              className="shrink-0 text-text-faint transition-colors hover:text-text-hi"
+              className="shrink-0 text-text-faint hover:text-text-hi"
             >
               <X size={18} strokeWidth={1.75} />
             </button>
@@ -229,7 +229,7 @@ const HostEditModal = ({ host, sites, onClose, onSaved }: HostEditModalProps) =>
             <h3 className="text-text-hi font-semibold mono-data selectable">{host.ip}</h3>
             {host.hostname && <span className="text-xs text-text-faint">{host.hostname}</span>}
           </div>
-          <button onClick={onClose} aria-label="Fechar" className="text-text-faint hover:text-text-hi transition-colors">
+          <button onClick={onClose} aria-label="Fechar" className="text-text-faint hover:text-text-hi">
             <X size={18} strokeWidth={1.75} />
           </button>
         </div>
@@ -513,7 +513,7 @@ const NetworkView = () => {
                         type="button"
                         onClick={() => setDetalheId(host.id)}
                         aria-label={`Ver detalhe de ${host.ip}`}
-                        className="mono-data text-text-hi hover:text-accent transition-colors"
+                        className="mono-data text-text-hi hover:text-accent"
                       >
                         {host.ip}
                       </button>
@@ -539,7 +539,7 @@ const NetworkView = () => {
                         {host.device_type_locked && (
                           <span
                             title="Tipo fixado manualmente; a varredura não altera"
-                            className="inline-flex text-accent/80"
+                            className="inline-flex text-accent"
                           >
                             <Lock size={11} aria-label="Tipo fixado manualmente" />
                           </span>
@@ -575,7 +575,7 @@ const NetworkView = () => {
                         <button
                           onClick={() => setEditing(host)}
                           title="Editar cadastro"
-                          className="p-1.5 text-text-mut hover:text-accent hover:bg-accent/10 rounded-ctrl transition-colors"
+                          className="p-1.5 text-text-mut hover:text-accent hover:bg-accent/10 rounded-ctrl"
                         >
                           <Pencil size={14} strokeWidth={1.75} />
                         </button>

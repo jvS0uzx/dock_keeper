@@ -128,16 +128,20 @@ const SecurityView = () => {
       </div>
 
       <div className="panel flex flex-col flex-1 min-h-0 overflow-hidden">
-        <div className="flex border-b border-line bg-ink-950/60">
+        <div role="tablist" aria-label="Visão de segurança" className="sunken m-3 mb-0 flex gap-1 self-start rounded-full p-1">
           <button
             onClick={() => trocarAba('radar')}
-            className={`flex-1 py-3.5 text-sm font-medium transition-colors border-b-2 flex justify-center items-center gap-2 ${activeTab === 'radar' ? 'border-accent text-accent bg-accent/5' : 'border-transparent text-text-faint hover:text-text'}`}
+            aria-selected={activeTab === 'radar'}
+            role="tab"
+            className="segmento flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold"
           >
             <Activity size={16} strokeWidth={1.75} /> Radar de portas
           </button>
           <button
             onClick={() => trocarAba('auth')}
-            className={`flex-1 py-3.5 text-sm font-medium transition-colors border-b-2 flex justify-center items-center gap-2 ${activeTab === 'auth' ? 'border-accent text-accent bg-accent/5' : 'border-transparent text-text-faint hover:text-text'}`}
+            aria-selected={activeTab === 'auth'}
+            role="tab"
+            className="segmento flex items-center gap-2 rounded-full px-4 py-1.5 text-xs font-semibold"
           >
             <Terminal size={16} strokeWidth={1.75} /> Logs de autenticação
           </button>
@@ -192,13 +196,13 @@ const SecurityView = () => {
               ))}
               <div className="mt-4 flex items-center text-text-faint gap-2 border-t border-line pt-2">
                 {authStream.conectado && (
-                  <><RefreshCw size={14} className="animate-spin text-ok" /> <span className="text-ok/80">Túnel SSH aberto. Escutando /var/log/auth.log...</span></>
+                  <><RefreshCw size={14} className="animate-spin text-ok" /> <span className="text-ok">Túnel SSH aberto. Escutando /var/log/auth.log...</span></>
                 )}
                 {authStream.reconectando && (
-                  <><RefreshCw size={14} className="animate-spin text-warn" /> <span className="text-warn/90">Conexão caiu. Reconectando ao auth.log...</span></>
+                  <><RefreshCw size={14} className="animate-spin text-warn" /> <span className="text-warn">Conexão caiu. Reconectando ao auth.log...</span></>
                 )}
                 {!authStream.conectado && !authStream.reconectando && (
-                  <><XCircle size={14} className="text-crit" /> <span className="text-crit/80">Conexão SSE fechada.</span></>
+                  <><XCircle size={14} className="text-crit" /> <span className="text-crit">Conexão SSE fechada.</span></>
                 )}
               </div>
             </div>

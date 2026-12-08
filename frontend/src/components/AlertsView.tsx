@@ -181,7 +181,7 @@ const AlertsView = () => {
       <LoadNotice error={error} lastOk={lastOk} className="mb-4" />
 
       <div className="panel flex-1 min-h-0 overflow-auto custom-scrollbar">
-        <ul className="flex flex-col">
+        <ul className="flex flex-col gap-2 p-2">
           {visiveis.map((alerta) => {
             const entrega = entregaDe(alerta.delivery);
             const EntregaIcon = entrega.Icon;
@@ -192,7 +192,7 @@ const AlertsView = () => {
             return (
               <li
                 key={alerta.id}
-                className="flex flex-col gap-4 border-b border-line px-5 py-4 last:border-b-0 lg:flex-row lg:items-start lg:gap-6"
+                className="flex flex-col gap-4 rounded-2xl bg-ink-850 px-4 py-4 shadow-[inset_0_1px_0_rgb(255_255_255/0.045)] lg:flex-row lg:items-start lg:gap-6"
               >
                 <div className="flex shrink-0 items-center gap-3 lg:w-36 lg:flex-col lg:items-start lg:gap-1.5">
                   <span className={selo.classe}>{selo.rotulo}</span>
@@ -224,7 +224,7 @@ const AlertsView = () => {
 
                     {alerta.delivery !== 'enviado' && (
                       <details className="mt-1.5">
-                        <summary className="w-fit cursor-pointer text-xs text-text-mut transition-colors hover:text-text">
+                        <summary className="w-fit cursor-pointer text-xs text-text-mut hover:text-text">
                           Detalhe da entrega
                         </summary>
                         <div className="mt-2 flex flex-col gap-1 rounded-ctrl border border-line bg-ink-850 p-3 text-xs text-text-mut">

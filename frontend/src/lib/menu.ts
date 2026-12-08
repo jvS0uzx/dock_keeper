@@ -136,5 +136,24 @@ export const abaMarcada = (aba: string | null, detalhe: Detalhe | null): string 
   return aba;
 };
 
+const CHAVE_DAS_FECHADAS = 'dockkeeper.menu.fechadas';
+
+export const carregarSecoesFechadas = (): IdDaSecao[] => {
+  try {
+    const salvo: unknown = JSON.parse(localStorage.getItem(CHAVE_DAS_FECHADAS) ?? '[]');
+    return Array.isArray(salvo) ? MENU.map((s) => s.id).filter((id) => salvo.includes(id)) : [];
+  } catch {
+    return [];
+  }
+};
+
+export const salvarSecoesFechadas = (fechadas: IdDaSecao[]): void => {
+  try {
+    localStorage.setItem(CHAVE_DAS_FECHADAS, JSON.stringify(fechadas));
+  } catch {
+    return;
+  }
+};
+
 export const unidadeDaTela = (aba: string | null, siteId: string): number | null =>
   aba !== null && ABAS_COM_UNIDADE.has(aba) && siteId !== TODAS_AS_UNIDADES ? Number(siteId) : null;

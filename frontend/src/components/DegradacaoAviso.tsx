@@ -83,9 +83,9 @@ const DegradacaoAviso = ({ irParaAlertas }: Props) => {
     >
       <AlertTriangle size={14} strokeWidth={1.75} className="shrink-0" />
       <span className="font-medium">Painel degradado: {motivos.join(' · ')}.</span>
-      {detalhes.length > 0 && <span className="text-warn/90">{detalhes.join(' · ')}</span>}
+      {detalhes.length > 0 && <span className="text-warn">{detalhes.join(' · ')}</span>}
       {temEntregaParada && (
-        <button onClick={irParaAlertas} className="ml-auto font-medium text-warn transition-colors hover:text-accent-hi">
+        <button onClick={irParaAlertas} className="ml-auto font-medium text-warn hover:text-accent-hi">
           Ver alertas
         </button>
       )}
