@@ -13,7 +13,7 @@ ARG VERSAO=dev
 
 RUN CGO_ENABLED=0 GOOS=linux go build -ldflags "-s -w -X github.com/jvS0uzx/dock_keeper/internal/versao.Versao=${VERSAO}" -o /out/dockkeeper ./cmd/dockkeeper
 
-FROM alpine:3.24
+FROM alpine:3.25
 
 ARG VERSAO=dev
 LABEL org.opencontainers.image.version="${VERSAO}"
