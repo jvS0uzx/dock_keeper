@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/jvS0uzx/dock_keeper/internal/database"
+	"github.com/jvS0uzx/dock_keeper/internal/logstore"
 )
 
 func TestIsValidContainerNameExpoeARegra(t *testing.T) {
@@ -86,6 +87,8 @@ func TestStreamDockerLogsRecusaNomeInvalido(t *testing.T) {
 }
 
 func TestStreamDockerLogsTransmiteAsDuasSaidas(t *testing.T) {
+	t.Cleanup(logstore.Flush)
+
 	var mu sync.Mutex
 	var comando string
 	alvo := alvoComServidor(t, func(cmd string) respostaExec {
