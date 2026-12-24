@@ -32,6 +32,9 @@ jobs:
 
   backend:
     runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
     defaults:
       run:
         working-directory: backend
@@ -76,7 +79,13 @@ jobs:
         run: go build ./...
 
       - name: go test
-        run: go test -count=1 -race -p 1 -timeout 25m ./...
+        run: go test -count=1 -race -p 1 -timeout 25m -coverprofile=coverage.txt ./...
+
+      - uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5
+        with:
+          files: backend/coverage.txt
+          disable_search: true
+          use_oidc: ${{ !github.event.pull_request.head.repo.fork }}
 
   compose:
     runs-on: ubuntu-24.04

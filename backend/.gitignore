@@ -3,3 +3,5 @@ dockkeeper
 data/
 
 dist/
+
+coverage.txt
